@@ -15,9 +15,9 @@
     "typecheck": "node scripts/check.mjs types",
     "test": "node scripts/check.mjs tests",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx scripts/migrate.ts",
-    "db:sample": "tsx scripts/sample.ts",
-    "db:owner": "tsx scripts/create-owner.ts"
+    "db:migrate": "tsx scripts/migrate.mts",
+    "db:sample": "tsx scripts/sample.mts",
+    "db:owner": "tsx scripts/create-owner.mts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.4",
@@ -29,8 +29,7 @@
     "react-dom": "19.3.1",
     "read-excel-file": "9.3.32",
     "server-only": "0.0.1",
-    "write-excel-file": "4.1.23",
-    "zod": "4.6.7"
+    "write-excel-file": "4.1.23"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
