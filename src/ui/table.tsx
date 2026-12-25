@@ -4,7 +4,7 @@ import { cn } from "./cn";
 
 type Head = string | { label: string; end?: boolean };
 
-/** On a phone each row becomes a small card: the first cell on the left, a `side` cell on the right. */
+/** On a phone each row becomes a small card: the first cell on the left, a `side` cell on the right, the others below. */
 export function Table({ head, children, label }: { head: Head[]; children: ReactNode; label: string }) {
   return (
     <div className="overflow-x-auto">
@@ -33,11 +33,12 @@ type CellProps = {
   label?: string;
   /** Sits at the right of the first line on a phone. */
   side?: boolean;
-  phone?: "hide";
+  /** On a phone: left out, or at the right of the second line. */
+  phone?: "hide" | "beside";
 };
 
 export function Cell({ children, end, className, label, side, phone }: CellProps) {
-  return <td data-label={label} data-side={side || undefined} data-phone={phone} className={cn("px-4 py-3 align-middle sm:px-5", end && "text-right tabular-nums", className)}>{children}</td>;
+  return <td data-label={label} data-side={side || undefined} data-phone={phone} className={cn("align-middle md:px-5 md:py-3", end && "tabular-nums md:text-right", className)}>{children}</td>;
 }
 
 /** Makes the whole row open one page. */

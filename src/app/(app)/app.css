@@ -52,9 +52,10 @@
     .rows, .rows tbody { display: block; }
     .rows thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .rows tr { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; padding: 0.875rem 1rem; }
-    .rows td { display: block; grid-column: 1 / -1; padding: 0; text-align: left; }
+    .rows td { display: block; grid-column: 1 / -1; padding: 0; text-align: left; min-width: 0; }
     .rows td:first-child { grid-column: 1; }
     .rows td[data-side] { grid-column: 2; grid-row: 1; text-align: right; }
+    .rows td[data-phone="beside"] { grid-column: 2; grid-row: 2; text-align: right; }
     .rows td[data-label]::before { content: attr(data-label) " "; color: var(--color-soft); }
     .rows td:empty, .rows td[data-phone="hide"] { display: none; }
   }
