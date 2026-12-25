@@ -5,7 +5,7 @@ import { consents, messages, settings, users } from "@/db/schema";
 import { attendanceFor } from "@/features/attendance/service";
 import { recordPayment, studentFees } from "@/features/fees/service";
 import {
-  addGuardian, getStudent, listStudents, removeGuardian, setConsent, setMainGuardian, updateGuardian, updateStudent,
+  addGuardian, getStudent, listStudents, removeGuardian, saveDocuments, setConsent, setMainGuardian, updateGuardian, updateStudent,
 } from "@/features/students/service";
 import { addBatch, addStudent, smallAcademy, type Academy } from "../helpers/academy";
 import { testDb } from "../helpers/db";
@@ -89,6 +89,13 @@ describe("one student's record", () => {
     const list = (await getStudent(db, a.counsellor, s.student.id)).contact!.guardians;
     expect(list.map((g) => [g.name, g.isMain])).toEqual([["Sunita", true], ["Anil", false]]);
     await expect(addGuardian(db, a.counsellor, { studentId: s.student.id, name: "Anil", phone: "9000022222", relation: "Father" })).rejects.toThrow("Anil is already linked to this student.");
+  });
+  it("keeps the day each paper came in, and lets a wrong tick be undone", async () => {
+    const papers = async () => (await getStudent(db, a.counsellor, s.student.id)).contact?.documents.map((d) => [d.kind, d.receivedOn]).sort();
+    await saveDocuments(db, a.counsellor, { studentId: s.student.id, kinds: ["photo", "id"] }, "2026-12-20");
+    await saveDocuments(db, a.counsellor, { studentId: s.student.id, kinds: ["photo", "marksheet"] }, today);
+    expect(await papers()).toEqual([["marksheet", today], ["photo", "2026-12-20"]]);
+    await expect(saveDocuments(db, a.accountant, { studentId: s.student.id, kinds: [] }, today)).rejects.toThrow("You don't have access to this.");
   });
   it("keeps when WhatsApp consent was given and withdrawn", async () => {
     await recordPayment(db, a.accountant, cash(100), today);

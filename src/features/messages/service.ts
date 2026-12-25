@@ -55,6 +55,15 @@ export async function listMessages(db: Db, actor: Actor, status: "waiting" | "se
     .limit(300);
 }
 
+/** The message for one event, such as a receipt, if it still has to be sent. */
+export async function waitingMessage(db: Db, actor: Actor, eventKey: string) {
+  requirePermission(actor, "messages");
+  const [row] = await db.select({ id: messages.id, toPhone: messages.toPhone, body: messages.body }).from(messages)
+    .innerJoin(students, eq(students.id, messages.studentId))
+    .where(and(eq(messages.eventKey, eventKey), eq(messages.status, "waiting"), ownBranch(actor, students.branchId)));
+  return row ?? null;
+}
+
 export async function countWaiting(db: Db, actor: Actor): Promise<number> {
   requirePermission(actor, "messages");
   const [row] = await db.select({ n: count() }).from(messages).innerJoin(students, eq(students.id, messages.studentId))
@@ -76,9 +85,4 @@ async function settle(db: Db, actor: Actor, id: number, values: Partial<typeof m
     .where(and(eq(messages.id, id), ownBranch(actor, students.branchId)));
   if (!row) throw new NotFoundError();
   await db.update(messages).set(values).where(and(eq(messages.id, id), eq(messages.status, "waiting")));
-}
-
-/** Opens WhatsApp on that number with the text ready to send. */
-export function whatsappLink(phone: string, text: string): string {
-  return `https://wa.me/91${phone}?text=${encodeURIComponent(text)}`;
 }

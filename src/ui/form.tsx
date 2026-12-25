@@ -43,7 +43,8 @@ export function Form({ action, children, className, send, keep = false, onDone }
     if (state.done) say(state.done);
     if (!latest.current.keep) form.current?.reset();
     latest.current.onDone?.(state);
-    latest.current.closePopup?.();
+    // An answer with something to read, such as a new password, stays open.
+    if (state.data === undefined) latest.current.closePopup?.();
   }, [state]);
 
   return (

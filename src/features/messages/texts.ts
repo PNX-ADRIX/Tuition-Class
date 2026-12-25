@@ -26,3 +26,19 @@ export const feeText = (academy: Academy, f: { amountPaise: number; dueOn: strin
   const close = f.dueOn < today ? `If you have already paid, ${call(academy)}.` : "";
   return `Namaste ${to.parent} ji, ${to.student}'s fee of ${formatRupees(f.amountPaise)} ${when}. ${close} ${sign(academy)}`.replace(/\s+/g, " ");
 };
+
+type Logins = { parent: string; phone: string; parentPassword: string | null; student: string; admissionNo: string; studentPassword: string; site: string };
+
+/** One-time passwords are shown once and never kept, so this is only written in the browser. */
+export const loginText = (academy: Academy, to: Logins) => [
+  `Namaste ${to.parent} ji, ${to.student} now studies at ${academy.name} (${to.admissionNo}). See attendance, marks and fees at ${to.site}/login`,
+  to.parentPassword ? `Your sign-in: ${to.phone}\nPassword: ${to.parentPassword}` : `Your sign-in: ${to.phone}, with the password you already use`,
+  `${to.student}'s sign-in: ${to.admissionNo}\nPassword: ${to.studentPassword}`,
+  to.parentPassword ? "You'll each choose your own password the first time." : `${to.student} will choose a new password the first time.`,
+].join("\n\n");
+
+export const enquiryText = (academy: Academy, writer: string, ask: { parent: string; student: string; about: string }) =>
+  `Namaste${ask.parent ? ` ${ask.parent} ji` : ""}, this is ${writer} from ${academy.name}. Thank you for asking about ${ask.about} for ${ask.student}. When is a good time to call you?`;
+
+/** Opens WhatsApp on that number with the text ready to send. */
+export const whatsappLink = (phone: string, text: string) => `https://wa.me/91${phone}?text=${encodeURIComponent(text)}`;

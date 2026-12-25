@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { consents, messages, settings } from "@/db/schema";
-import { listMessages, markSent, queueMessages, skipMessage, whatsappLink, withdrawMessages } from "@/features/messages/service";
+import { listMessages, markSent, queueMessages, skipMessage, waitingMessage, withdrawMessages } from "@/features/messages/service";
+import { enquiryText, loginText, whatsappLink } from "@/features/messages/texts";
 import { addStudent, smallAcademy, type Academy } from "../helpers/academy";
 import { testDb } from "../helpers/db";
 import { addBranch, addPerson } from "../helpers/people";
@@ -59,7 +60,43 @@ describe("WhatsApp messages", () => {
     await skipMessage(db, a.counsellor, message.id);
     expect(await listMessages(db, a.counsellor, "waiting")).toHaveLength(0);
   });
+  it("can be found by the event they belong to, while they wait", async () => {
+    const s = await addStudent(db, a);
+    await queueMessages(db, [absent(s.student.id)], today);
+    const found = await waitingMessage(db, a.counsellor, `absent:${s.student.id}`);
+    expect(found).toMatchObject({ toPhone: s.parentPhone });
+    const other = await addPerson(db, "counsellor", (await addBranch(db)).id);
+    expect(await waitingMessage(db, other, `absent:${s.student.id}`)).toBeNull();
+    await markSent(db, a.counsellor, found!.id);
+    expect(await waitingMessage(db, a.counsellor, `absent:${s.student.id}`)).toBeNull();
+  });
   it("open WhatsApp with the text ready", () => {
     expect(whatsappLink("9876543210", "Fee: ₹500 & more")).toBe("https://wa.me/919876543210?text=Fee%3A%20%E2%82%B9500%20%26%20more");
+  });
+});
+
+describe("greeting a family that asked about a course", () => {
+  const ask = { parent: "Sunita", student: "Asha", about: "Class 10 Maths and Science" };
+  it("says who is writing and what they asked about", () => {
+    expect(enquiryText({ name: "Ingenious Academy", phone: "" }, "Priya", ask)).toBe("Namaste Sunita ji, this is Priya from Ingenious Academy. Thank you for asking about Class 10 Maths and Science for Asha. When is a good time to call you?");
+  });
+  it("still reads well when only the student's name is known", () => {
+    expect(enquiryText({ name: "Ingenious Academy", phone: "" }, "Priya", { ...ask, parent: "" })).toMatch(/^Namaste, this is Priya/);
+  });
+});
+
+describe("sending a family its sign-ins", () => {
+  const academy = { name: "Ingenious Academy", phone: "" };
+  const child = { student: "Asha", admissionNo: "IA-2026-0062", studentPassword: "PLUM-4821" };
+  it("tells a new parent how both of them sign in", () => {
+    expect(loginText(academy, { ...child, parent: "Sunita", phone: "9000000001", parentPassword: "MINT-1203", site: "https://academy.example" })).toBe(
+      "Namaste Sunita ji, Asha now studies at Ingenious Academy (IA-2026-0062). See attendance, marks and fees at https://academy.example/login\n\n"
+      + "Your sign-in: 9000000001\nPassword: MINT-1203\n\nAsha's sign-in: IA-2026-0062\nPassword: PLUM-4821\n\nYou'll each choose your own password the first time.",
+    );
+  });
+  it("doesn't ask a parent who already has a password to change it", () => {
+    const text = loginText(academy, { ...child, parent: "Sunita", phone: "9000000001", parentPassword: null, site: "https://academy.example" });
+    expect(text).toContain("Your sign-in: 9000000001, with the password you already use");
+    expect(text).toContain("Asha will choose a new password the first time.");
   });
 });

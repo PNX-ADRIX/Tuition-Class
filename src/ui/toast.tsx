@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 const EVENT = "academy:say";
 
-/** Shows a short confirmation at the bottom of the screen. */
+/** Shows a short confirmation at the top of the screen. */
 export const say = (text: string) => window.dispatchEvent(new CustomEvent(EVENT, { detail: text }));
 
 export function Toasts() {

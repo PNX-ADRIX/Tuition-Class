@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { contains, ownBranch } from "@/db/filters";
 import {
   batches, branches, claims, consents, courses, documents, enquiries, enquiryNotes, enrolments, feePlans, guardians, instalments,
-  marks, messages, questions, refunds, sessions, students, users, type ConsentKind,
+  marks, messages, questions, refunds, sessions, students, users, type ConsentKind, type DocumentKind,
 } from "@/db/schema";
 import { ownStudents } from "@/features/batches/access";
 import { recordChange } from "@/features/changes";
@@ -192,6 +192,16 @@ export async function setConsent(db: Db, actor: Actor, input: { studentId: numbe
       if (input.kind === "whatsapp") await withdrawWaiting(tx, input.studentId);
     }
     await recordChange(tx, actor, input.given ? "gave consent" : "withdrew consent", "student", input.studentId, { kind: input.kind });
+  });
+}
+
+/** Which papers the office has. A paper keeps the day it came in. */
+export async function saveDocuments(db: Db, actor: Actor, input: { studentId: number; kinds: DocumentKind[] }, today: string) {
+  requirePermission(actor, "admissions");
+  await findStudent(db, actor, input.studentId);
+  await db.transaction(async (tx) => {
+    await tx.delete(documents).where(and(eq(documents.studentId, input.studentId), notInArray(documents.kind, input.kinds)));
+    if (input.kinds.length) await tx.insert(documents).values(input.kinds.map((kind) => ({ studentId: input.studentId, kind, receivedOn: today }))).onConflictDoNothing();
   });
 }
 
