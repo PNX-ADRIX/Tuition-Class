@@ -115,6 +115,9 @@ describe("academy settings", () => {
     await expect(saveSettings(db, a.owner, values({ gstin: "23AAAAA" }))).rejects.toThrow("A GST number has 15 letters and digits.");
     await expect(saveSettings(db, a.owner, values({ whatsapp: "12345" }))).rejects.toThrow("Write a 10-digit mobile number.");
     await expect(saveSettings(db, a.owner, values({ code: "I/A" }))).rejects.toThrow("Use 2 to 6 letters.");
+    await expect(saveSettings(db, a.owner, values({ email: "office@academy" }))).rejects.toThrow("An email address looks like name@example.com.");
+    await saveSettings(db, a.owner, values({ email: " office@academy.example " }));
+    expect((await getSettings(db)).email).toBe("office@academy.example");
   });
 });
 

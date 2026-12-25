@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { editCourse } from "@/features/batches/actions";
 import { listCourses } from "@/features/batches/service";
+import { SetupHead } from "@/features/setup/setup-head";
 import { count } from "@/lib/labels";
 import { formatRupees } from "@/lib/money";
 import { staffPage } from "@/server/session";
 import { CheckField, MoneyField, NumberField, TextArea, TextField } from "@/ui/fields";
 import { Form, FormError, Submit } from "@/ui/form";
-import { Badge, Empty, PageHead, Panel } from "@/ui/page";
+import { Badge, Empty, Panel } from "@/ui/page";
 import { Popup } from "@/ui/popup";
 import { Cell, Row, Table } from "@/ui/table";
 
@@ -15,13 +16,11 @@ export const metadata: Metadata = { title: "Courses and fees" };
 type Course = Awaited<ReturnType<typeof listCourses>>[number];
 
 export default async function CoursesPage() {
-  const { db } = await staffPage("setup");
+  const { db, actor } = await staffPage("setup");
   const courses = await listCourses(db);
   return (
     <>
-      <PageHead title="Courses and fees" note="A new fee is used for students who join from now on. It doesn't change what anyone already agreed to pay." back={{ href: "/office/setup", label: "Set-up" }}>
-        <CoursePopup />
-      </PageHead>
+      <SetupHead actor={actor} tab="courses" note="A new fee is used for students who join from now on. It doesn't change what anyone already agreed to pay."><CoursePopup /></SetupHead>
       <Panel flush>
         {courses.length === 0 ? <Empty title="No courses yet">Add the first one, such as Class 10 Maths and Science.</Empty> : (
           <Table label="Courses" head={["Course", "Fee", "Shown", { label: "Change", end: true }]}>

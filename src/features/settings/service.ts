@@ -19,11 +19,12 @@ export async function saveSettings(db: Db, actor: Actor, input: SettingsDetails)
   requirePermission(actor, "setup");
   const values = {
     ...input,
-    name: input.name.trim(), code: input.code.trim().toUpperCase(), upiId: input.upiId.trim(), gstin: input.gstin.trim().toUpperCase(),
+    name: input.name.trim(), code: input.code.trim().toUpperCase(), email: input.email.trim(), upiId: input.upiId.trim(), gstin: input.gstin.trim().toUpperCase(),
     reminderDays: [...new Set(input.reminderDays)].sort((a, b) => a - b),
   };
   if (!values.name) throw new UserError("Write the academy's name.", "name");
   if (!/^[A-Z]{2,6}$/.test(values.code)) throw new UserError("Use 2 to 6 letters.", "code");
+  if (values.email && !/^\S+@\S+\.\S+$/.test(values.email)) throw new UserError("An email address looks like name@example.com.", "email");
   if (values.upiId && !/^[\w.-]{2,}@[a-z][a-z0-9]+$/i.test(values.upiId)) throw new UserError("A UPI ID looks like name@bank.", "upiId");
   if (values.gstin && !/^\d{2}[A-Z0-9]{13}$/.test(values.gstin)) throw new UserError("A GST number has 15 letters and digits.", "gstin");
   if (values.whatsapp.trim()) {

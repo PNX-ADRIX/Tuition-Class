@@ -48,7 +48,7 @@ export default async function OfficeLayout({ children }: { children: ReactNode }
     ],
     [
       ...item(may("students.contact"), { href: "/office/reports", label: "Excel files", icon: "reports" }),
-      ...item(may("setup"), { href: "/office/setup", label: "Set-up", icon: "setup" }),
+      ...item(may("batches.edit"), may("setup") ? { href: "/office/setup", label: "Set-up", icon: "setup" } : { href: "/office/setup/branches", label: "Rooms and subjects", icon: "setup" }),
     ],
   ];
   const head = <Link href="/office" className="min-w-0"><Wordmark name={academy.name} /></Link>;
