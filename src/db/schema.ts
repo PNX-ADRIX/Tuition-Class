@@ -297,6 +297,8 @@ export const feePlans = pgTable("fee_plans", {
   feePaise: integer().notNull(),
   discountPaise: integer().notNull().default(0),
   discountReason: text().notNull().default(""),
+  /** Paid before the academy used this system. It counts as paid but has no receipt here. */
+  openingPaidPaise: integer().notNull().default(0),
   startsOn: day().notNull(),
   endsOn: day().notNull(),
   /** When a student leaves early: the date, and the part of the fee used by then. */
@@ -305,7 +307,7 @@ export const feePlans = pgTable("fee_plans", {
   createdAt: createdAt(),
 }, (t) => [
   index().on(t.studentId),
-  check("fee_plans_amounts", sql`${t.feePaise} >= 0 and ${t.discountPaise} between 0 and ${t.feePaise}`),
+  check("fee_plans_amounts", sql`${t.feePaise} >= 0 and ${t.discountPaise} between 0 and ${t.feePaise} and ${t.openingPaidPaise} >= 0`),
 ]);
 
 export const instalments = pgTable("instalments", {

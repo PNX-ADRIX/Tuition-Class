@@ -177,12 +177,13 @@ CREATE TABLE "fee_plans" (
 	"fee_paise" integer NOT NULL,
 	"discount_paise" integer DEFAULT 0 NOT NULL,
 	"discount_reason" text DEFAULT '' NOT NULL,
+	"opening_paid_paise" integer DEFAULT 0 NOT NULL,
 	"starts_on" date NOT NULL,
 	"ends_on" date NOT NULL,
 	"closed_on" date,
 	"closed_fee_paise" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "fee_plans_amounts" CHECK ("fee_plans"."fee_paise" >= 0 and "fee_plans"."discount_paise" between 0 and "fee_plans"."fee_paise")
+	CONSTRAINT "fee_plans_amounts" CHECK ("fee_plans"."fee_paise" >= 0 and "fee_plans"."discount_paise" between 0 and "fee_plans"."fee_paise" and "fee_plans"."opening_paid_paise" >= 0)
 );
 --> statement-breakpoint
 CREATE TABLE "guardians" (

@@ -1,5 +1,5 @@
 {
-  "id": "1dc896fe-b567-49ee-ae6c-a4e25085716a",
+  "id": "0a71cf7c-bba8-44b1-b0ef-ca14eebc75d4",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1878,6 +1878,13 @@
           "notNull": true,
           "default": "''"
         },
+        "opening_paid_paise": {
+          "name": "opening_paid_paise",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "starts_on": {
           "name": "starts_on",
           "type": "date",
@@ -1961,7 +1968,7 @@
       "checkConstraints": {
         "fee_plans_amounts": {
           "name": "fee_plans_amounts",
-          "value": "\"fee_plans\".\"fee_paise\" >= 0 and \"fee_plans\".\"discount_paise\" between 0 and \"fee_plans\".\"fee_paise\""
+          "value": "\"fee_plans\".\"fee_paise\" >= 0 and \"fee_plans\".\"discount_paise\" between 0 and \"fee_plans\".\"fee_paise\" and \"fee_plans\".\"opening_paid_paise\" >= 0"
         }
       },
       "isRLSEnabled": false

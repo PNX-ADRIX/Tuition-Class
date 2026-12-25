@@ -28,10 +28,11 @@ type Money = {
   refunds: (typeof refunds.$inferSelect)[];
 };
 
-/** Ledgers for many plans in four queries. */
+/** Ledgers for many plans in five queries. */
 async function loadMoney(db: Db, planIds: number[], today: string): Promise<Map<number, Money>> {
   if (!planIds.length) return new Map();
-  const [parts, extra, paid, returned] = await Promise.all([
+  const [plans, parts, extra, paid, returned] = await Promise.all([
+    db.select({ planId: feePlans.id, amountPaise: feePlans.openingPaidPaise }).from(feePlans).where(inArray(feePlans.id, planIds)),
     db.select().from(instalments).where(inArray(instalments.planId, planIds)).orderBy(asc(instalments.dueOn), asc(instalments.id)),
     db.select().from(charges).where(inArray(charges.planId, planIds)).orderBy(asc(charges.id)),
     db.select().from(payments).where(inArray(payments.planId, planIds)).orderBy(desc(payments.receivedOn), desc(payments.id)),
@@ -41,7 +42,8 @@ async function loadMoney(db: Db, planIds: number[], today: string): Promise<Map<
   return new Map(planIds.map((id) => {
     const own = { charges: of(extra, id), payments: of(paid, id), refunds: of(returned, id) };
     const labelled = own.charges.map((c) => ({ ...c, label: c.note ? `${CHARGE_NAMES[c.kind]}: ${c.note}` : CHARGE_NAMES[c.kind] }));
-    return [id, { ...own, ledger: buildLedger({ instalments: of(parts, id), charges: labelled, payments: own.payments, refunds: own.refunds }, today) }];
+    const opening = of(plans, id).map((plan) => ({ amountPaise: plan.amountPaise, cancelledOn: null }));
+    return [id, { ...own, ledger: buildLedger({ instalments: of(parts, id), charges: labelled, payments: [...opening, ...own.payments], refunds: own.refunds }, today) }];
   }));
 }
 
@@ -63,22 +65,28 @@ export async function studentFees(db: Db, actor: Actor, studentId: number, today
 
 export type DueView = "overdue" | "all" | "refunds";
 
-export async function feesDue(db: Db, actor: Actor, filter: { view: DueView; search?: string }, today: string) {
+type PlanFilter = { search?: string; branchId?: number };
+
+/** Every fee plan this person may see, with what is still owed either way. */
+export async function planBalances(db: Db, actor: Actor, filter: PlanFilter, today: string) {
   requirePermission(actor, "fees.view");
   const digits = filter.search?.replace(/\D/g, "") ?? "";
   const search = filter.search?.trim()
     ? or(contains(students.name, filter.search), contains(students.admissionNo, filter.search), contains(users.name, filter.search), digits.length >= 3 ? contains(users.phone, digits) : undefined)
     : undefined;
-  const plans = await listPlans(db, and(ownBranch(actor, students.branchId), search));
+  const plans = await listPlans(db, and(ownBranch(actor, students.branchId), filter.branchId === undefined ? undefined : eq(students.branchId, filter.branchId), search));
   const money = await loadMoney(db, plans.map((plan) => plan.planId), today);
-  return plans
-    .map((plan) => {
-      const { ledger } = money.get(plan.planId)!;
-      return {
-        ...plan, balancePaise: ledger.balancePaise, overduePaise: ledger.overduePaise, refundDuePaise: ledger.refundDuePaise,
-        next: ledger.next && { dueOn: ledger.next.dueOn, leftPaise: ledger.next.leftPaise }, daysLate: ledger.next?.daysLate ?? 0,
-      };
-    })
+  return plans.map((plan) => {
+    const { ledger } = money.get(plan.planId)!;
+    return {
+      ...plan, balancePaise: ledger.balancePaise, overduePaise: ledger.overduePaise, refundDuePaise: ledger.refundDuePaise,
+      next: ledger.next && { dueOn: ledger.next.dueOn, leftPaise: ledger.next.leftPaise }, daysLate: ledger.next?.daysLate ?? 0,
+    };
+  });
+}
+
+export async function feesDue(db: Db, actor: Actor, filter: PlanFilter & { view: DueView }, today: string) {
+  return (await planBalances(db, actor, filter, today))
     .filter((row) => (filter.view === "overdue" ? row.overduePaise : filter.view === "refunds" ? row.refundDuePaise : row.balancePaise) > 0)
     .sort((x, y) => y.daysLate - x.daysLate || y.overduePaise - x.overduePaise || x.studentName.localeCompare(y.studentName));
 }
