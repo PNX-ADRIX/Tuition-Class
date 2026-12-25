@@ -8,6 +8,9 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: { default: "Ingenious Academy", template: "%s · Ingenious Academy" },
   robots: { index: false, follow: false },
+  // Families and staff can add the system to their phone's home screen.
+  manifest: "/app.webmanifest",
+  appleWebApp: { capable: true, title: "Ingenious", statusBarStyle: "default" },
 };
 export const viewport: Viewport = { themeColor: "#eef0f3" };
 

@@ -1,0 +1,17 @@
+{
+  "id": "/home",
+  "name": "Ingenious Academy",
+  "short_name": "Ingenious",
+  "description": "Classes, attendance, marks and fees for families, and the office's daily work.",
+  "lang": "en-IN",
+  "start_url": "/home",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#eef0f3",
+  "theme_color": "#eef0f3",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
