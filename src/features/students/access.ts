@@ -1,6 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { guardians, students } from "@/db/schema";
+import { ownStudents } from "@/features/batches/access";
 import { NotFoundError } from "@/lib/errors";
 import { can, inBranch, type Actor, type Permission } from "@/lib/permissions";
 
@@ -17,10 +18,9 @@ export async function requireChild(db: Db, actor: Actor, studentId: number): Pro
   if (!(await childIds(db, actor)).includes(studentId)) throw new NotFoundError();
 }
 
-/** Staff with this permission in the student's branch, or the student's own family. */
+/** Staff with this permission in the student's branch (a teacher only for their own batches), or the student's own family. */
 export async function requireStaffOrFamily(db: Db, actor: Actor, permission: Permission, studentId: number): Promise<void> {
-  const [student] = await db.select({ branchId: students.branchId }).from(students).where(eq(students.id, studentId));
-  if (!student) throw new NotFoundError();
-  if (can(actor, permission) && inBranch(actor, student.branchId)) return;
+  const [student] = await db.select({ branchId: students.branchId }).from(students).where(and(eq(students.id, studentId), ownStudents(actor, students.id)));
+  if (student && can(actor, permission) && inBranch(actor, student.branchId)) return;
   await requireChild(db, actor, studentId);
 }

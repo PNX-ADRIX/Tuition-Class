@@ -1,6 +1,7 @@
-import { and, asc, between, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, between, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { attendance, batches, classes, enrolments, messages, students, subjects, type AttendanceMark } from "@/db/schema";
+import { attendance, batches, classes, messages, subjects, type AttendanceMark } from "@/db/schema";
+import { studentsOn } from "@/features/batches/members";
 import { recordChange } from "@/features/changes";
 import { queueMessages, type Outgoing } from "@/features/messages/service";
 import { absentFixedText, absentText } from "@/features/messages/texts";
@@ -27,13 +28,6 @@ function lockedBecause(actor: Actor, day: DayClass, today: string): string | nul
   if (day.date > today) return "This class hasn't happened yet.";
   if (!can(actor, "attendance.anyDay") && today > addDays(day.date, 1)) return "Ask a manager to change attendance after the next day.";
   return null;
-}
-
-function studentsOn(db: Db, batchId: number, date: string) {
-  return db.select({ id: students.id, name: students.name, admissionNo: students.admissionNo })
-    .from(enrolments).innerJoin(students, eq(students.id, enrolments.studentId))
-    .where(and(eq(enrolments.batchId, batchId), lte(enrolments.joinedOn, date), or(isNull(enrolments.leftOn), gt(enrolments.leftOn, date))))
-    .orderBy(asc(students.name), asc(students.id));
 }
 
 export async function registerFor(db: Db, actor: Actor, ref: ClassRef, today: string) {

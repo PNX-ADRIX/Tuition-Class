@@ -1,4 +1,4 @@
-import { and, asc, between, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, asc, between, eq, gte, inArray, isNull, lte, ne, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { batches, classes, courses, rooms, slots, subjects, users } from "@/db/schema";
 import { addDays, isTime, weekdayOf } from "@/lib/dates";
@@ -131,18 +131,36 @@ export async function addSlot(db: Db, actor: Actor, input: NewSlot, today: strin
   const from = today > batch.startsOn ? today : batch.startsOn;
   if (from > batch.endsOn) throw new UserError("This batch has ended.");
 
+  refuseClashes(await weeklyClashes(db, booking, { weekday: input.weekday, from, to: batch.endsOn }));
+  const [row] = await db.insert(slots).values({ ...input, fromDate: from }).returning({ id: slots.id });
+  return row;
+}
+
+/** Compares a weekly class with every other one that runs on that weekday between two dates. */
+async function weeklyClashes(db: Db, booking: Booking, when: { weekday: number; from: string; to: string }, exceptBatchId?: number) {
   const others = await db.select({ slot: slots, ...names }).from(slots)
     .innerJoin(batches, eq(batches.id, slots.batchId)).innerJoin(courses, eq(courses.id, batches.courseId))
     .innerJoin(subjects, eq(subjects.id, slots.subjectId)).innerJoin(users, eq(users.id, slots.teacherId))
     .leftJoin(rooms, eq(rooms.id, slots.roomId))
     // Every branch: a teacher can't be in two places either.
     .where(and(
-      eq(slots.weekday, input.weekday), lte(slots.fromDate, batch.endsOn), or(isNull(slots.toDate), gte(slots.toDate, from)),
-      lte(batches.startsOn, batch.endsOn), gte(batches.endsOn, from),
+      eq(slots.weekday, when.weekday), lte(slots.fromDate, when.to), or(isNull(slots.toDate), gte(slots.toDate, when.from)),
+      lte(batches.startsOn, when.to), gte(batches.endsOn, when.from), exceptBatchId === undefined ? undefined : ne(slots.batchId, exceptBatchId),
     ));
-  refuseClashes(findClashes(booking, others.map((entry) => shared(entry.slot, entry))));
-  const [row] = await db.insert(slots).values({ ...input, fromDate: from }).returning({ id: slots.id });
-  return row;
+  return findClashes(booking, others.map((entry) => shared(entry.slot, entry)));
+}
+
+/** A batch that runs longer may meet another batch that was planned after it. */
+export async function clashesWithNewDates(db: Db, batchId: number, dates: { startsOn: string; endsOn: string }, today: string): Promise<string[]> {
+  const from = today > dates.startsOn ? today : dates.startsOn;
+  const own = await db.select({ slot: slots, ...names }).from(slots)
+    .innerJoin(batches, eq(batches.id, slots.batchId)).innerJoin(courses, eq(courses.id, batches.courseId))
+    .innerJoin(subjects, eq(subjects.id, slots.subjectId)).innerJoin(users, eq(users.id, slots.teacherId))
+    .leftJoin(rooms, eq(rooms.id, slots.roomId))
+    .where(and(eq(slots.batchId, batchId), isNull(slots.toDate)));
+  const found = await Promise.all(own.map((entry) =>
+    weeklyClashes(db, shared(entry.slot, entry), { weekday: entry.slot.weekday, from, to: dates.endsOn }, batchId)));
+  return found.flat();
 }
 
 /** Stops a weekly class from today. Earlier days stay in the records. */
