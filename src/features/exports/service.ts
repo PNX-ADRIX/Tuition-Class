@@ -2,7 +2,7 @@ import { and, asc, between, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
   attendance, batches, branches, changes, classes, consents, courses, enquiries, enrolments, exams, feePlans, guardians, marks, messages, payments,
-  questions, students, subjects, users, type AttendanceMark, type PaymentMethod,
+  questions, students, subjects, users,
 } from "@/db/schema";
 import { attendanceFor, summarise } from "@/features/attendance/service";
 import { studentsOn } from "@/features/batches/members";
@@ -11,12 +11,10 @@ import { collectedBetween, feesDue, planBalances, studentFees } from "@/features
 import { getStudent, listStudents, type StudentFilter } from "@/features/students/service";
 import { addDays, addMonths, formatDate, formatTime } from "@/lib/dates";
 import { makeSheet, type Sheet } from "@/lib/excel";
+import { MARK_NAMES, METHOD_NAMES } from "@/lib/labels";
 import { can, requirePermission, type Actor } from "@/lib/permissions";
 
 /* Excel files for the office. Each checks who is asking, like the screens do. */
-
-export const METHOD_NAMES: Record<PaymentMethod, string> = { cash: "Cash", upi: "UPI", cheque: "Cheque", card: "Card", bank: "Bank transfer" };
-export const MARK_NAMES: Record<AttendanceMark, string> = { present: "Present", late: "Late", absent: "Absent", leave: "Leave" };
 
 export async function studentSheets(db: Db, actor: Actor, view: StudentFilter["view"], today: string): Promise<Sheet[]> {
   requirePermission(actor, "students.contact");

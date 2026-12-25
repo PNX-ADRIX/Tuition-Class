@@ -42,10 +42,15 @@ export async function signIn(db: Db, input: { login: string; password: string },
   if (!user.active) throw new UserError("This account is switched off. Ask the office.");
 
   await db.update(users).set({ failedTries: 0, lockedUntil: null }).where(eq(users.id, user.id));
+  return { ...(await openSession(db, user.id, now)), role: user.role, mustChangePassword: user.mustChangePassword };
+}
+
+/** The browser keeps the token. Here only its hash is stored. */
+export async function openSession(db: Db, userId: number, now = new Date()) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(now.getTime() + SESSION_DAYS * 86_400_000);
-  await db.insert(sessions).values({ tokenHash: hashToken(token), userId: user.id, expiresAt });
-  return { token, expiresAt, role: user.role, mustChangePassword: user.mustChangePassword };
+  await db.insert(sessions).values({ tokenHash: hashToken(token), userId, expiresAt });
+  return { token, expiresAt };
 }
 
 export async function readSession(db: Db, token: string, now = new Date()): Promise<SignedIn | null> {

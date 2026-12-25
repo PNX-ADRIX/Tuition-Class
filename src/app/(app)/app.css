@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+/* The look the design deal gave: a cool grey sheet, black ink and a blue pen. */
+@theme {
+  --font-sans: var(--font-figtree), system-ui, sans-serif;
+
+  --color-paper: #eef0f3;
+  --color-sheet: #ffffff;
+  --color-line: #dbdfe6;
+  --color-line-strong: #bcc3ce;
+  --color-ink: #0b0c0e;
+  --color-soft: #5d6470;
+
+  --color-pen: #1f2de6;
+  --color-pen-dark: #1620ad;
+  --color-pen-wash: #e7e9fd;
+  --color-good: #0b6b3a;
+  --color-good-wash: #dff2e7;
+  --color-due: #7a4b00;
+  --color-due-wash: #fbeecd;
+  --color-bad: #b3211a;
+  --color-bad-wash: #fbe5e3;
+
+  --radius-control: 10px;
+  --radius-panel: 14px;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 5rem; }
+  body { background: var(--color-paper); color: var(--color-ink); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { letter-spacing: -0.015em; text-wrap: balance; }
+  :focus-visible { outline: 2px solid var(--color-pen); outline-offset: 2px; }
+  input[type="search"]::-webkit-search-cancel-button { display: none; }
+}
+
+@layer components {
+  .select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235d6470' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+  }
+
+  .popup { border-radius: 16px; max-height: calc(100dvh - 2rem); overflow: auto; }
+  .popup[open] { animation: rise 160ms ease-out; }
+  .popup::backdrop { background: rgb(11 12 14 / 0.45); }
+  .toast { animation: rise 160ms ease-out; }
+  @media (max-width: 639px) { .popup { border-radius: 16px 16px 0 0; } }
+
+  /* A table on a computer, a list of small cards on a phone. */
+  @media (max-width: 767px) {
+    .rows, .rows tbody { display: block; }
+    .rows thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .rows tr { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; padding: 0.875rem 1rem; }
+    .rows td { display: block; grid-column: 1 / -1; padding: 0; text-align: left; }
+    .rows td:first-child { grid-column: 1; }
+    .rows td[data-side] { grid-column: 2; grid-row: 1; text-align: right; }
+    .rows td[data-label]::before { content: attr(data-label) " "; color: var(--color-soft); }
+    .rows td:empty, .rows td[data-phone="hide"] { display: none; }
+  }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after, ::backdrop { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff; }
+  .no-print { display: none !important; }
+}
+
+/* The grey shapes of a page that is still loading wait a moment, so quick pages don't flash. */
+.wait { animation: wait 200ms 250ms both; }
+@keyframes wait { from { opacity: 0; } }

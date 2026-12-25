@@ -1,0 +1,124 @@
+import { isDate, isTime } from "@/lib/dates";
+import { UserError } from "@/lib/errors";
+import { parseRupees } from "@/lib/money";
+
+/** What a form gets back after it was sent. Empty means nothing has happened yet. */
+export type FormState<Data = unknown> = {
+  /** Counts up with every answer, so the same message twice is still noticed. */
+  turn?: number;
+  done?: string;
+  error?: string;
+  errors?: Record<string, string>;
+  data?: Data;
+};
+
+/** Reads one field. Problems are thrown as a UserError in words the person can act on. */
+type Field<T> = (values: FormDataEntryValue[]) => T;
+export type Fields = Record<string, Field<unknown>>;
+export type Values<F extends Fields> = { [K in keyof F]: ReturnType<F[K]> };
+
+/** Reads only the fields named here. Anything else a browser sends is ignored. */
+export function readForm<F extends Fields>(fields: F, form: FormData): { values: Values<F>; errors?: undefined } | { values?: undefined; errors: Record<string, string> } {
+  const values: Record<string, unknown> = {};
+  const errors: Record<string, string> = {};
+  for (const [name, read] of Object.entries(fields)) {
+    try {
+      values[name] = read(form.getAll(name));
+    } catch (error) {
+      if (!(error instanceof UserError)) throw error;
+      errors[name] = error.message;
+    }
+  }
+  return Object.keys(errors).length ? { errors } : { values: values as Values<F> };
+}
+
+/** Problems the person can fix. Anything else is null, for the caller to deal with. */
+export function toState(error: unknown): FormState | null {
+  if (!(error instanceof UserError)) return null;
+  return error.field ? { errors: { [error.field]: error.message } } : { error: error.message };
+}
+
+/* ---------- Fields ---------- */
+
+const FROM_LIST = "Pick one from the list.";
+
+const text = (values: FormDataEntryValue[]) => {
+  const last = values.at(-1);
+  return typeof last === "string" ? last.trim() : "";
+};
+
+/** Text that may be left empty. */
+export const words = (max = 2000): Field<string> => (values) => {
+  const value = text(values);
+  if (value.length > max) throw new UserError(`Keep this to ${max} characters.`);
+  return value;
+};
+
+/** Text that has to be there. */
+export const needed = (message: string, max = 200): Field<string> => (values) => {
+  const value = words(max)(values);
+  if (!value) throw new UserError(message);
+  return value;
+};
+
+/** Passwords keep their spaces. */
+export const secret = (message: string): Field<string> => (values) => {
+  const last = values.at(-1);
+  if (typeof last !== "string" || !last) throw new UserError(message);
+  return last.slice(0, 200);
+};
+
+const toId = (value: string) => (/^[1-9]\d{0,8}$/.test(value) ? Number(value) : null);
+
+export const id = (message: string = FROM_LIST): Field<number> => (values) => {
+  const value = toId(text(values));
+  if (value === null) throw new UserError(message);
+  return value;
+};
+
+export const maybeId: Field<number | null> = (values) => (text(values) ? id()(values) : null);
+
+export const day = (message = "Pick a date."): Field<string> => (values) => {
+  const value = text(values);
+  if (!isDate(value)) throw new UserError(message);
+  return value;
+};
+
+export const maybeDay: Field<string | null> = (values) => (text(values) ? day()(values) : null);
+
+export const clock = (message: string): Field<string> => (values) => {
+  const value = text(values);
+  if (!isTime(value)) throw new UserError(message);
+  return value;
+};
+
+/** An amount in rupees, as paise. */
+export const rupees = (message: string): Field<number> => (values) => {
+  const value = parseRupees(text(values));
+  if (value === null) throw new UserError(message);
+  return value;
+};
+
+/** An amount that may be left empty, which means ₹0. */
+export const maybeRupees: Field<number> = (values) => (text(values) ? rupees("Write an amount, like 1500.")(values) : 0);
+
+export const whole = (message: string, min: number, max: number): Field<number> => (values) => {
+  const value = text(values);
+  if (!/^-?\d{1,9}$/.test(value)) throw new UserError(message);
+  if (Number(value) < min || Number(value) > max) throw new UserError(`Write a number from ${min} to ${max}.`);
+  return Number(value);
+};
+
+export const maybeWhole = (min: number, max: number): Field<number | null> => (values) =>
+  (text(values) ? whole(`Write a number from ${min} to ${max}.`, min, max)(values) : null);
+
+export const tick: Field<boolean> = (values) => text(values) !== "";
+
+export const choice = <const T extends string>(options: readonly T[], message = FROM_LIST): Field<T> => (values) => {
+  const value = text(values);
+  if (!(options as readonly string[]).includes(value)) throw new UserError(message);
+  return value as T;
+};
+
+export const choices = <const T extends string>(options: readonly T[]): Field<T[]> => (values) =>
+  values.map((value) => choice(options)([value]));

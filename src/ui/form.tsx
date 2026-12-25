@@ -1,0 +1,105 @@
+"use client";
+
+import { CircleNotch, WarningCircle } from "@phosphor-icons/react";
+import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type { FormState } from "@/lib/forms";
+import { buttonClass } from "./button";
+import { cn } from "./cn";
+import { useClosePopup } from "./popup";
+import { say } from "./toast";
+
+// Each action answers with its own data. The form only passes it on.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type FormAction = (before: FormState<any>, form: FormData) => Promise<FormState<any>>;
+
+type Now = { state: FormState; pending: boolean; pressed?: string };
+const Current = createContext<Now>({ state: {}, pending: false });
+export const useForm = () => useContext(Current);
+
+type Props = {
+  action: FormAction; children: ReactNode; className?: string;
+  /** Values that go along without being shown. */
+  send?: Record<string, string | number | null>;
+  /** Keeps what was typed after saving, for pages that edit one record. */
+  keep?: boolean;
+  onDone?: (state: FormState) => void;
+};
+
+export function Form({ action, children, className, send, keep = false, onDone }: Props) {
+  const [state, submit, pending] = useActionState(action, {});
+  const [pressed, setPressed] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  const closePopup = useClosePopup();
+  const latest = useRef({ onDone, closePopup, keep });
+  useEffect(() => { latest.current = { onDone, closePopup, keep }; });
+
+  useEffect(() => {
+    if (!state.turn) return;
+    if (state.done === undefined) {
+      form.current?.querySelector<HTMLElement>("[aria-invalid=true], [data-form-error]")?.focus();
+      return;
+    }
+    if (state.done) say(state.done);
+    if (!latest.current.keep) form.current?.reset();
+    latest.current.onDone?.(state);
+    latest.current.closePopup?.();
+  }, [state]);
+
+  return (
+    <Current value={{ state, pending, pressed }}>
+      <form
+        ref={form} action={submit} noValidate className={className}
+        onSubmit={(event) => {
+          // React would clear the fields after every answer, also when something has to be corrected.
+          event.preventDefault();
+          if (pending) return;
+          const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+          const data = new FormData(event.currentTarget, button);
+          setPressed(button?.value ?? "");
+          startTransition(() => submit(data));
+        }}
+      >
+        {Object.entries(send ?? {}).map(([name, value]) => <input key={name} type="hidden" name={name} value={value ?? ""} />)}
+        {children}
+      </form>
+    </Current>
+  );
+}
+
+/** A problem that belongs to no single field. */
+export function FormError({ name, className }: { name?: string; className?: string }) {
+  const { state } = useForm();
+  const message = name ? state.errors?.[name] : state.error;
+  if (!message) return null;
+  return (
+    <p role="alert" tabIndex={-1} data-form-error className={cn("flex gap-2 rounded-control bg-bad-wash px-3.5 py-2.5 text-[15px] text-bad outline-none", className)}>
+      <WarningCircle size={20} weight="fill" className="mt-0.5 shrink-0" aria-hidden />
+      <span>{message}</span>
+    </p>
+  );
+}
+
+type SubmitProps = {
+  children: ReactNode; look?: Parameters<typeof buttonClass>[0]; size?: Parameters<typeof buttonClass>[1]; className?: string;
+  name?: string; value?: string;
+};
+
+export function Submit({ children, look, size, className, name, value = "" }: SubmitProps) {
+  const { pending, pressed } = useForm();
+  return (
+    <button type="submit" name={name} value={value} aria-disabled={pending} className={buttonClass(look, size, className)}>
+      {pending && pressed === value && <CircleNotch size={18} weight="bold" className="animate-spin motion-reduce:animate-none" aria-hidden />}
+      {children}
+    </button>
+  );
+}
+
+/** One button that does one thing at once. */
+export function ActionButton({ action, send, children, className, ...look }: { action: FormAction; send: Props["send"] } & SubmitProps) {
+  return (
+    <Form action={action} send={send} className={cn("inline-flex flex-col gap-2", className)}>
+      <Submit {...look}>{children}</Submit>
+      <FormError />
+    </Form>
+  );
+}

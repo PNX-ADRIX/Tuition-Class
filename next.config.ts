@@ -13,6 +13,9 @@ const nextConfig: NextConfig = {
     },
   },
   experimental: {
+    optimizePackageImports: ["@phosphor-icons/react"],
+    // Two separate layouts (website and system) can't share one not-found page.
+    globalNotFound: true,
     // Student lists arrive as Excel files through a form.
     serverActions: { bodySizeLimit: "4mb" },
   },

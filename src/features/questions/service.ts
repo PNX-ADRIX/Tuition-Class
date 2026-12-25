@@ -5,10 +5,8 @@ import { ownBranch } from "@/db/filters";
 import { questions, students, users } from "@/db/schema";
 import { requireChild } from "@/features/students/access";
 import { NotFoundError, UserError } from "@/lib/errors";
+import type { QuestionTopic } from "@/lib/labels";
 import { requirePermission, type Actor } from "@/lib/permissions";
-
-export const QUESTION_TOPICS = { fees: "Fees", classes: "Classes", marks: "Marks", complaint: "Complaint", other: "Something else" } as const;
-export type QuestionTopic = keyof typeof QUESTION_TOPICS;
 
 const OPEN_LIMIT = 5;
 const asker = alias(users, "asker");

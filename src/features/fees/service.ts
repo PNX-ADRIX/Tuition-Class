@@ -13,11 +13,10 @@ import { getSettings, type Settings } from "@/features/settings/service";
 import { requireStaffOrFamily } from "@/features/students/access";
 import { financialYear } from "@/lib/dates";
 import { NotFoundError, UserError } from "@/lib/errors";
+import { CHARGE_NAMES } from "@/lib/labels";
 import { formatRupees } from "@/lib/money";
 import { requireBranch, requirePermission, type Actor } from "@/lib/permissions";
 import { buildLedger, gstInside, lowerInstalments, remindersDue, type Ledger } from "./ledger";
-
-export const CHARGE_NAMES: Record<ChargeKind, string> = { late: "Late fee", books: "Books", exam: "Exam fee", other: "Other charge" };
 
 /* ---------- Reading ---------- */
 
