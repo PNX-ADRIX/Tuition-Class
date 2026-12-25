@@ -53,22 +53,38 @@ Live classes, course shop, online tests, homework, notes and videos, teacher pay
 - Receipt numbers run in order inside a financial year (April to March): `IA/2026-27/0001`. A receipt is cancelled with a reason, never deleted, and its number is never reused.
 - When the academy has a GST number, receipts show the 18% already inside the amount, split into CGST and SGST.
 - When a student leaves: refund = paid − fee used so far by days, never below zero, to be paid within 10 days.
+- Money paid before the academy used this system counts as paid, but it has no receipt here and isn't in the collections.
+- A second message goes out when a receipt that was already sent is cancelled. A newer reminder replaces an older one that wasn't sent.
 - Reminders are written 3 days before the due date, on the day, and 3 and 7 days after. Each is written once and none after the instalment is paid. The days can be changed in settings.
 
 **Timetable**
 - The week repeats. A class on a date comes from the weekly slot unless that date was cancelled, and extra classes can be added.
-- A teacher, room or batch can't be in two classes at overlapping times. The office sees which class it clashes with.
+- A teacher, room or batch can't be in two classes at overlapping times. The office sees which class it clashes with. Teachers are checked across all branches.
+- Two batches may sit together: same teacher, room, start and end.
+- Owners and managers can also teach.
 
 **Attendance**
 - Present, late, absent or on leave. Percentage = (present + late) ÷ (present + late + absent).
 - A teacher can mark or correct their own class on the same day and the day after. After that only a manager or the owner can.
 - Saving an absence writes a WhatsApp message to the parent. If the mark is corrected before the message is sent, the message is withdrawn.
 
+**Students and batches**
+- A student moves to another batch of the same course; they can't take the same course twice. A student who left can join again with a new fee plan.
+- A student can't be marked as left while a UPI payment waits to be confirmed.
+- One parent of each student gets the messages. A teacher or other staff member can also be a parent here, and sees their own children under "My children".
+- Rooms and subjects are edited by the owner and managers. Branches, courses, staff, settings and the website are the owner's.
+- A staff account can't be switched off while that person still has classes. Nobody can switch off their own account or change their own role.
+
+**Excel import**
+- The sheet is checked first, row by row. One wrong row means nothing is saved.
+- Parents' agreement is confirmed for the whole sheet. One-time passwords are shown once and never stored.
+
 **Marks**
 - 0 to the maximum, or absent. Families see marks only after they are published. A family sees its own child's marks and the class average, never a rank list or another child's name.
+- Published marks are locked until a manager hides them again.
 
 **Consent and privacy**
-- Admission records the parent's consent to keep the child's data, and WhatsApp consent separately. No WhatsApp consent means no WhatsApp message.
+- Admission records the parent's consent to keep the child's data, and WhatsApp consent separately. No WhatsApp consent means no WhatsApp message, and withdrawing it takes back the messages still waiting.
 - A result appears on the website only with a consent date recorded after the result.
 - The owner can export everything held on a student, and erase the personal details of a student who left. Payment records stay.
 - The website never shows a countdown or "limited seats". Seat numbers come from real batches.

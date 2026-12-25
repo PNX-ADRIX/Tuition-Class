@@ -40,42 +40,42 @@ Each line has its test in the task that owns the code (5, 2, 5, 1, 9).
 - [ ] Sign-in page, change-password page, staff shell
 
 ### 2. Enquiries
-- [ ] `createEnquiry`, `updateEnquiry`, `addNote`, `listEnquiries`, `followUpsDue`
+- [x] `createEnquiry`, `updateEnquiry`, `addNote`, `listEnquiries`, `followUpsDue`
 - [ ] Public endpoint `POST /api/enquiries` with a spam trap and a limit per phone number
 - [ ] Screens: list, one enquiry with its history, new enquiry
 
 ### 3. Courses, batches, timetable
-- [ ] `findClashes(candidate, existing)` for teacher, room and batch
-- [ ] `addSlot`, `removeSlot`, `classesOn(db, filter)`, `cancelClass`, `addExtraClass`
+- [x] `findClashes(candidate, existing)` for teacher, room and batch
+- [x] `addSlot`, `removeSlot`, `classesOn(db, filter)`, `cancelClass`, `addExtraClass`
 - [ ] Screens: courses, batches, one batch, weekly timetable, rooms
 
 ### 4. Admissions and students
-- [ ] `admitStudent` in one transaction: student, parent login (reused for brothers and sisters), consent, enrolment, fee plan, enquiry marked joined
-- [ ] `moveToBatch`, `markLeft`, `studentsFor(actor)`
+- [x] `admitStudent` in one transaction: student, parent login (reused for brothers and sisters), consent, enrolment, fee plan, enquiry marked joined
+- [x] `moveToBatch`, `markLeft`, `studentsFor(actor)`
 - [ ] Screens: admission form, student list, student page
 
 ### 5. Attendance and messages
-- [ ] `saveAttendance`, `attendanceSummary`, message written on absence and withdrawn on correction (review focus 3)
-- [ ] `queueMessage`, `markSent`, `whatsappLink`
+- [x] `saveAttendance`, `attendanceSummary`, message written on absence and withdrawn on correction (review focus 3)
+- [x] `queueMessage`, `markSent`, `whatsappLink`
 - [ ] Screens: today's classes, mark attendance, messages waiting
 
 ### 6. Fees
-- [ ] `buildLedger`, `refundOnLeaving`, `gstInside`, `remindersFor`
-- [ ] `recordPayment` with a locked plan and ordered receipt numbers (review focus 1), `cancelPayment`, `addCharge`, `giveDiscount`, `recordRefund`
-- [ ] UPI claims: `claimPayment`, `confirmClaim`, `rejectClaim`
+- [x] `buildLedger`, `refundOnLeaving`, `gstInside`, `remindersFor`
+- [x] `recordPayment` with a locked plan and ordered receipt numbers (review focus 1), `cancelPayment`, `addCharge`, `giveDiscount`, `recordRefund`
+- [x] UPI claims: `claimPayment`, `confirmClaim`, `rejectClaim`
 - [ ] Screens: fees due, student fees, receipt for printing, claims to confirm
 
 ### 7. Tests and marks
-- [ ] `createExam`, `saveMarks`, `publishExam`, `resultsFor(student)`
+- [x] `createExam`, `saveMarks`, `publishExam`, `resultsFor(student)`
 - [ ] Screens: tests, marks entry
 
 ### 8. Notices, questions, family screens
-- [ ] `childrenOf(actor)` and the not-found rule (review focus 2)
+- [x] `childrenOf(actor)` and the not-found rule (review focus 2)
 - [ ] Screens: home, timetable, attendance, marks, fees, notices, ask the office
 
 ### 9. Owner, reports, set-up
 - [ ] `ownerNumbers(db, filter)`; dashboard
-- [ ] Excel import with a preview (review focus 5) and exports
+- [x] Excel import with a preview (review focus 5) and exports
 - [ ] Staff accounts, settings, rooms and branches, website details
 
 ### 10. Public website

@@ -6,8 +6,8 @@ import { spawn } from "node:child_process";
 const [only, ...rest] = process.argv.slice(2);
 const jobs = {
   tests: ["vitest/vitest.mjs", "run", ...(only === "tests" ? rest : [])],
-  types: ["typescript/bin/tsc", "--noEmit"],
-  style: ["eslint/bin/eslint.js", "src", "tests", "scripts", "--max-warnings", "0"],
+  types: ["typescript/bin/tsc", "--noEmit", "--incremental", "--tsBuildInfoFile", "node_modules/.cache/types.json"],
+  style: ["eslint/bin/eslint.js", "src", "tests", "scripts", "--max-warnings", "0", "--cache", "--cache-strategy", "content", "--cache-location", "node_modules/.cache/eslint/"],
 };
 const chosen = Object.entries(jobs).filter(([name]) => !only || name === only);
 const env = { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" };
