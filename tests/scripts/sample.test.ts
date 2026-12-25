@@ -1,7 +1,7 @@
 import { eq, isNull } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { feePlans, instalments, payments, ROLES, students, users } from "@/db/schema";
+import { classes, feePlans, instalments, payments, ROLES, students, subjects, users } from "@/db/schema";
 import { enquiryCounts } from "@/features/enquiries/service";
 import { waitingClaims } from "@/features/fees/claims";
 import { feesDue } from "@/features/fees/service";
@@ -58,6 +58,14 @@ describe("the sample academy", () => {
         expect([a.teacherId === b.teacherId, a.roomId === b.roomId, a.batchId === b.batchId], `${a.date} ${a.key} ${b.key}`).toEqual([false, false, false]);
       }
     }
+  });
+
+  it("says what was taught in every class that was held, and never a topic from two subjects", async () => {
+    const held = await db.select({ topic: classes.topic, subject: subjects.name }).from(classes).innerJoin(subjects, eq(subjects.id, classes.subjectId)).where(eq(classes.status, "held"));
+    expect(held.length).toBeGreaterThan(50);
+    expect(held.filter((row) => !row.topic)).toEqual([]);
+    const subjectOf = new Map(held.map((row) => [row.topic, row.subject]));
+    expect(held.filter((row) => subjectOf.get(row.topic) !== row.subject)).toEqual([]);
   });
 
   it("has fees that add up, and receipt numbers without gaps", async () => {

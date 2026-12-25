@@ -56,7 +56,14 @@ const BATCHES: [number, number, string, number, number, number, [number, string,
   [1, 0, "Class 10 Weekend", 15, 6, 2, [[6, "10:00", 2, 4], [6, "11:00", 4, 5], [7, "10:00", 4, 5], [7, "11:00", 2, 4]]],
 ];
 
-const TOPICS = ["Laws of motion", "Chemical bonding", "Quadratic equations", "Current electricity", "Cell structure", "Trigonometry", "Acids and bases", "Work and energy", "Probability", "Human physiology"];
+const TOPICS: Record<string, string[]> = {
+  Physics: ["Laws of motion", "Current electricity", "Work and energy", "Light and lenses"],
+  Chemistry: ["Chemical bonding", "Acids and bases", "Metals and non-metals", "Carbon compounds"],
+  Maths: ["Quadratic equations", "Trigonometry", "Probability", "Coordinate geometry"],
+  Biology: ["Cell structure", "Human physiology", "Genetics", "Plant kingdom"],
+  Science: ["Life processes", "Magnetic effects of current", "Chemical reactions", "Heredity"],
+};
+const topicOf = (subject: string, i: number) => { const list = TOPICS[subject] ?? []; return list[i % list.length] ?? ""; };
 
 /** [days ago, name, class, course, source, status, next call in days, note] */
 const ENQUIRIES: [number, string, string, number | null, EnquirySource, EnquiryStatus, number | null, string][] = [
@@ -98,7 +105,7 @@ async function fill(db: Db, today: string, passwordHash: string) {
 
   /* ---------- Places, people, courses ---------- */
 
-  const places = await db.insert(branches).values([{ name: "Main Road branch", area: "Main Road" }, { name: "Station Road branch", area: "Station Road" }]).returning();
+  const places = await db.insert(branches).values([{ name: "Main Road branch", area: "Near the bus stand" }, { name: "Station Road branch", area: "Opposite the railway station" }]).returning();
   const hall = await db.insert(rooms).values([
     { branchId: places[0].id, name: "Room 1", seats: 30 }, { branchId: places[0].id, name: "Room 2", seats: 30 }, { branchId: places[1].id, name: "Hall", seats: 20 },
   ]).returning();
@@ -239,7 +246,7 @@ async function fill(db: Db, today: string, passwordHash: string) {
   const rows = await db.insert(classes).values(older.map((day, i) => ({
     batchId: day.batchId, slotId: day.slotId, onDate: day.date, startTime: day.startTime, endTime: day.endTime, subjectId: day.subjectId,
     teacherId: day.teacherId, roomId: day.roomId, status: isOff(i) ? "cancelled" as const : "held" as const,
-    topic: isOff(i) ? "" : TOPICS[i % TOPICS.length], cancelReason: isOff(i) ? "Public holiday" : "",
+    topic: isOff(i) ? "" : topicOf(day.subjectName, i), cancelReason: isOff(i) ? "Public holiday" : "",
   }))).returning({ id: classes.id });
   await db.insert(attendance).values(older.flatMap((day, i) => (isOff(i) ? [] : present(day).map((pupil) => (
     { classId: rows[i].id, studentId: pupil.id, mark: markFor(pupil), markedBy: day.teacherId }
@@ -249,7 +256,7 @@ async function fill(db: Db, today: string, passwordHash: string) {
   for (const [i, day] of newest.slice(1).entries()) {
     const there = present(day);
     const absent = there[i % Math.max(there.length, 1)];
-    await saveAttendance(db, owner, { ...day, topic: TOPICS[i % TOPICS.length], marks: Object.fromEntries(there.map((pupil) => [pupil.id, pupil === absent ? "absent" : "present"])) }, today);
+    await saveAttendance(db, owner, { ...day, topic: topicOf(day.subjectName, i), marks: Object.fromEntries(there.map((pupil) => [pupil.id, pupil === absent ? "absent" : "present"])) }, today);
   }
 
   /* ---------- Tests ---------- */
