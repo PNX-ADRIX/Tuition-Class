@@ -1,0 +1,25 @@
+# dependencies
+node_modules/
+
+# next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# local data and secrets
+.env
+.env.*
+!.env.example
+.data/
+
+# tests and tools
+coverage/
+.taste-skill/
+shots/
+
+# system
+.DS_Store
+Thumbs.db
+*.log
+.claude/settings.local.json
