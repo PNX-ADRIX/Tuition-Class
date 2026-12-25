@@ -47,8 +47,8 @@ export function PlanLines({ plan, side }: { plan: Plan; side?: (line: LedgerLine
         return (
           <Row key={`${line.kind}${line.id}`}>
             <Cell className="font-medium whitespace-nowrap">{formatDate(line.dueOn)}</Cell>
-            <Cell className="text-soft">{line.label}{side?.(line)}</Cell>
-            <Cell end className="whitespace-nowrap">{formatRupees(line.amountPaise)}{line.leftPaise > 0 && line.paidPaise > 0 && <span className="block text-sm text-soft">{formatRupees(line.leftPaise)} left</span>}</Cell>
+            <Cell className="text-soft max-md:col-start-1 max-md:col-end-2">{line.label}{side?.(line)}</Cell>
+            <Cell end phone="beside" className="whitespace-nowrap">{formatRupees(line.amountPaise)}{line.leftPaise > 0 && line.paidPaise > 0 && <span className="block text-sm text-soft">{formatRupees(line.leftPaise)} left</span>}</Cell>
             <Cell end side><Badge tone={tone}>{text}</Badge></Cell>
           </Row>
         );
@@ -59,14 +59,17 @@ export function PlanLines({ plan, side }: { plan: Plan; side?: (line: LedgerLine
 
 export function PlanReceipts({ plan, base }: { plan: Plan; base: string }) {
   return (
-    <Table label="Receipts" head={["Receipt", "Paid by", { label: "Amount", end: true }]}>
-      {plan.payments.map((payment) => (
-        <Row key={payment.id}>
-          <Cell><RowLink href={`${base}/${payment.id}`}>{payment.receiptNo}</RowLink><span className="block text-soft">{formatDate(payment.receivedOn)}</span></Cell>
-          <Cell className="text-soft">{METHOD_NAMES[payment.method]}{payment.reference && `, ${payment.reference}`}</Cell>
-          <Cell end side>{payment.cancelledOn ? <Badge tone="bad">Cancelled</Badge> : <span className="font-medium">{formatRupees(payment.amountPaise)}</span>}</Cell>
-        </Row>
-      ))}
-    </Table>
+    <>
+      <h3 className="px-4 pt-4 font-semibold md:hidden">Receipts</h3>
+      <Table label="Receipts" head={["Receipt", "Paid by", { label: "Amount", end: true }]}>
+        {plan.payments.map((payment) => (
+          <Row key={payment.id}>
+            <Cell><RowLink href={`${base}/${payment.id}`}>{payment.receiptNo}</RowLink><span className="block text-soft">{formatDate(payment.receivedOn)}</span></Cell>
+            <Cell className="text-soft">{METHOD_NAMES[payment.method]}{payment.reference && `, ${payment.reference}`}</Cell>
+            <Cell end side>{payment.cancelledOn ? <Badge tone="bad">Cancelled</Badge> : <span className="font-medium">{formatRupees(payment.amountPaise)}</span>}</Cell>
+          </Row>
+        ))}
+      </Table>
+    </>
   );
 }

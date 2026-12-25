@@ -53,6 +53,26 @@ export function buildLedger(input: LedgerInput, today: string): Ledger {
   };
 }
 
+type OpenLine = { dueOn: string; amountPaise: number };
+
+/** What still needs money. Payments the office is still checking count as paid. */
+export function openLines(ledger: Ledger, checkingPaise: number): OpenLine[] {
+  let checking = checkingPaise;
+  return ledger.lines.map((line) => {
+    const covered = Math.min(line.leftPaise, checking);
+    checking -= covered;
+    return { dueOn: line.dueOn, amountPaise: line.leftPaise - covered };
+  }).filter((line) => line.amountPaise > 0);
+}
+
+/** What a family would pay next, over all its fee plans: everything due by today, or else what falls on the next date. */
+export function payNext(lines: OpenLine[], today: string): OpenLine | null {
+  if (!lines.length) return null;
+  const dueOn = lines.map((line) => line.dueOn).sort()[0];
+  const until = dueOn > today ? dueOn : today;
+  return { dueOn, amountPaise: sum(lines.filter((line) => line.dueOn <= until)) };
+}
+
 function statusOf(left: number, filled: number, dueOn: string, today: string): LineStatus {
   if (left === 0) return "paid";
   if (dueOn < today) return "overdue";

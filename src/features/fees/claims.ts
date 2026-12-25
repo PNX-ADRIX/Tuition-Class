@@ -9,13 +9,6 @@ import { formatRupees } from "@/lib/money";
 import { requireBranch, requirePermission, type Actor } from "@/lib/permissions";
 import { planLedger, takePayment } from "./service";
 
-/** The parent's UPI app opens with the academy, the amount and a note filled in. */
-export function upiLink(academy: { upiId: string; name: string }, pay: { amountPaise: number; note: string }): string {
-  const fields = { pa: academy.upiId, pn: academy.name, am: (pay.amountPaise / 100).toFixed(2), cu: "INR", tn: pay.note };
-  // Some UPI apps don't read "+" as a space or "%40" as "@".
-  return `upi://pay?${Object.entries(fields).map(([name, value]) => `${name}=${encodeURIComponent(value).replace("%40", "@")}`).join("&")}`;
-}
-
 /** "I've paid": waits until someone from the office has seen the money in the bank. */
 export async function claimPayment(db: Db, actor: Actor, input: { planId: number; amountPaise: number; reference: string }, today: string) {
   const reference = input.reference.replace(/\s/g, "");

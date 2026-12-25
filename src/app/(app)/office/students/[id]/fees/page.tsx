@@ -37,7 +37,6 @@ export default async function StudentFeesPage({ params }: PageProps<"/office/stu
       <div className="grid gap-5">
         {plans.map((plan) => {
           const { ledger } = plan;
-          const waiting = plan.claims.filter((claim) => claim.status === "waiting");
           return (
             <Panel
               key={plan.id} title={plan.title} flush
@@ -81,9 +80,9 @@ export default async function StudentFeesPage({ params }: PageProps<"/office/stu
                 </>
               }
             >
-              {waiting.length > 0 && (
+              {plan.checkingPaise > 0 && (
                 <p className="border-b border-line bg-due-wash px-4 py-3 text-due sm:px-5">
-                  The parent says {formatRupees(waiting.reduce((total, claim) => total + claim.amountPaise, 0))} was paid by UPI. {collects && <Link href="/office/fees/claims" className="font-semibold underline underline-offset-2">Check it against the bank</Link>}
+                  The parent says {formatRupees(plan.checkingPaise)} was paid by UPI. {collects && <Link href="/office/fees/claims" className="font-semibold underline underline-offset-2">Check it against the bank</Link>}
                 </p>
               )}
               <PlanTotals plan={plan} />

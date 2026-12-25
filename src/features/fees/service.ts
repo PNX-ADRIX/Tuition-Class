@@ -59,7 +59,11 @@ export async function studentFees(db: Db, actor: Actor, studentId: number, today
     loadMoney(db, ids, today),
     ids.length ? db.select().from(claims).where(and(inArray(claims.planId, ids), sql`${claims.status} <> 'confirmed'`)).orderBy(desc(claims.id)) : [],
   ]);
-  return plans.map((plan) => ({ ...plan, ...money.get(plan.id)!, claims: waiting.filter((claim) => claim.planId === plan.id) }));
+  return plans.map((plan) => {
+    const own = waiting.filter((claim) => claim.planId === plan.id);
+    const checkingPaise = own.reduce((total, claim) => total + (claim.status === "waiting" ? claim.amountPaise : 0), 0);
+    return { ...plan, ...money.get(plan.id)!, claims: own, checkingPaise };
+  });
 }
 
 export type DueView = "overdue" | "all" | "refunds";

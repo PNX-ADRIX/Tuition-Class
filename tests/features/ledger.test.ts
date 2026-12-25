@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildLedger, closeInstalments, gstInside, lowerInstalments, monthlyInstalments, refundOnLeaving, remindersDue, type LedgerInput,
+  buildLedger, closeInstalments, gstInside, lowerInstalments, monthlyInstalments, openLines, payNext, refundOnLeaving, remindersDue, type LedgerInput,
 } from "@/features/fees/ledger";
 
 const today = "2026-12-25";
@@ -123,5 +123,33 @@ describe("remindersDue", () => {
     expect(on("2027-01-07")).toEqual([7]);
     expect(on("2027-01-08")).toEqual([]);
     expect(on("2026-12-25", { payments: [paid(6000)] })).toEqual([]);
+  });
+});
+
+describe("payNext", () => {
+  const open = (values: Partial<LedgerInput>, checking = 0) => openLines(buildLedger(input(values), today), rupees(checking));
+  const amount = (pay: ReturnType<typeof payNext>) => pay && [pay.amountPaise / 100, pay.dueOn];
+  const next = (values: Partial<LedgerInput>, checking = 0) => amount(payNext(open(values, checking), today));
+  it("is everything due by today, with the oldest date", () => {
+    expect(next({})).toEqual([18000, "2026-11-01"]);
+    expect(next({ payments: [paid(8500)] })).toEqual([9500, "2026-12-18"]);
+  });
+  it("is the next instalment when nothing is due yet", () => {
+    expect(next({ payments: [paid(18000)] })).toEqual([6000, "2027-01-20"]);
+    expect(next({ payments: [paid(20000)] })).toEqual([4000, "2027-01-20"]);
+  });
+  it("leaves out what the office is still checking", () => {
+    expect(next({ payments: [paid(6000)] }, 6000)).toEqual([6000, today]);
+    expect(next({ payments: [paid(6000)] }, 12000)).toEqual([6000, "2027-01-20"]);
+    expect(next({ payments: [paid(6000)] }, 15000)).toEqual([3000, "2027-01-20"]);
+  });
+  it("puts what is late on one fee plan before what is ahead on another", () => {
+    const ahead = open({ payments: [paid(18000)] });
+    expect(amount(payNext([...ahead, ...open({ payments: [paid(12000)] })], today))).toEqual([6000, today]);
+    expect(amount(payNext([...ahead, ...ahead], today))).toEqual([12000, "2027-01-20"]);
+  });
+  it("is nothing when all is paid or being checked", () => {
+    expect(next({ payments: [paid(24000)] })).toBeNull();
+    expect(next({ payments: [paid(18000)] }, 6000)).toBeNull();
   });
 });

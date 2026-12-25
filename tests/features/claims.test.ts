@@ -1,7 +1,8 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { settings } from "@/db/schema";
-import { claimPayment, confirmClaim, rejectClaim, upiLink, waitingClaims } from "@/features/fees/claims";
+import { claimPayment, confirmClaim, rejectClaim, waitingClaims } from "@/features/fees/claims";
+import { upiLink } from "@/features/fees/upi";
 import { cancelPayment, planLedger, recordPayment, studentFees } from "@/features/fees/service";
 import { addStudent, smallAcademy, type Academy } from "../helpers/academy";
 import { testDb } from "../helpers/db";
@@ -20,6 +21,16 @@ beforeEach(async () => { a = await smallAcademy(db); s = await addStudent(db, a)
 const claim = (values = {}) => ({ planId: s.plan.id, amountPaise: rupees(6000), reference: utr(), ...values });
 
 describe("a parent paying by UPI", () => {
+  it("shows as being checked until the office decides", async () => {
+    const checking = async () => (await studentFees(db, s.parent, s.student.id, today))[0].checkingPaise / 100;
+    const first = await claimPayment(db, s.parent, claim(), today);
+    const second = await claimPayment(db, s.parent, claim({ amountPaise: rupees(500) }), today);
+    expect(await checking()).toBe(6500);
+    await rejectClaim(db, a.accountant, second.id, "Not in our bank statement");
+    expect(await checking()).toBe(6000);
+    await confirmClaim(db, a.accountant, first.id, today);
+    expect(await checking()).toBe(0);
+  });
   it("doesn't change the balance until the office confirms, which makes the receipt", async () => {
     const { id } = await claimPayment(db, s.parent, claim(), today);
     expect((await planLedger(db, s.plan.id, today)).balancePaise).toBe(rupees(24000));
