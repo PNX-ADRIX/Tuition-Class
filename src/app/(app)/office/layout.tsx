@@ -6,12 +6,12 @@ import { childrenOf } from "@/features/family/service";
 import { waitingClaims } from "@/features/fees/claims";
 import { writeTodaysReminders } from "@/features/fees/service";
 import { countWaiting } from "@/features/messages/service";
-import { PhoneNav, SideNav, type NavItem } from "@/features/office/nav";
 import { listQuestions } from "@/features/questions/service";
 import { getSettings } from "@/features/settings/service";
 import { ROLE_NAMES } from "@/lib/labels";
 import { can } from "@/lib/permissions";
 import { staffPage } from "@/server/session";
+import { PhoneNav, SideNav, type NavItem } from "@/ui/nav";
 import { Wordmark } from "@/ui/wordmark";
 
 /** The frame around every office page. Each page checks for itself what the person may see. */
@@ -31,7 +31,7 @@ export default async function OfficeLayout({ children }: { children: ReactNode }
   const item = (show: boolean, entry: NavItem) => (show ? [entry] : []);
   const groups: NavItem[][] = [
     [
-      { href: "/office", label: "Today", icon: "today" },
+      { href: "/office", label: "Today", icon: "today", exact: true },
       ...item(may("enquiries"), { href: "/office/enquiries", label: "Enquiries", icon: "enquiries", waiting: enquiries }),
       ...item(may("students.view"), { href: "/office/students", label: "Students", icon: "students" }),
       ...item(may("fees.view"), { href: "/office/fees", label: "Fees", icon: "fees", waiting: claims }),

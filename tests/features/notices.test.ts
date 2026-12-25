@@ -1,6 +1,8 @@
+import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { createNotice, deleteNotice, noticesFor } from "@/features/notices/service";
+import { users } from "@/db/schema";
+import { createNotice, deleteNotice, familyNotices, noticesFor } from "@/features/notices/service";
 import { answerQuestion, askQuestion, listQuestions, questionsFor } from "@/features/questions/service";
 import { addStudent, smallAcademy, type Academy } from "../helpers/academy";
 import { testDb } from "../helpers/db";
@@ -33,6 +35,15 @@ describe("notices", () => {
     expect(await titles(s.parent)).toHaveLength(1);
     expect(await titles(other.parent)).toHaveLength(0);
     expect(await titles(a.teacher)).toHaveLength(1);
+  });
+  it("reach a teacher as a parent too, when their own child studies here", async () => {
+    const other = await smallAcademy(db);
+    const [{ loginId }] = await db.select().from(users).where(eq(users.id, other.teacher.id));
+    await addStudent(db, a, { parentPhone: loginId });
+    await createNotice(db, a.manager, notice({ title: `Families ${a.branch.id}`, audience: "families" }), today);
+    await createNotice(db, a.manager, notice({ title: `Staff ${a.branch.id}`, audience: "staff" }), today);
+    expect(await titles(other.teacher)).toEqual([]);
+    expect((await familyNotices(db, other.teacher)).map((n) => n.title)).toEqual([`Families ${a.branch.id}`]);
   });
   it("from a teacher go only to their own batches, from staff only to their branch", async () => {
     await expect(createNotice(db, a.teacher, notice(), today)).rejects.toThrow("Pick one of your batches.");

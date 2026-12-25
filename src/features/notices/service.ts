@@ -45,14 +45,19 @@ function mayRemove(actor: Actor, notice: { createdBy: number | null; branchId: n
 }
 
 /** Every notice this person should see, newest first. */
-export async function noticesFor(db: Db, actor: Actor, limit = 50) {
+export const noticesFor = async (db: Db, actor: Actor, limit = 50) => list(db, actor, isStaff(actor) ? forStaff(actor) : await forFamily(db, actor), limit);
+
+/** What the family pages show, also to staff whose own child studies here. */
+export const familyNotices = async (db: Db, actor: Actor, limit = 50) => list(db, actor, await forFamily(db, actor), limit);
+
+async function list(db: Db, actor: Actor, which: SQL | undefined, limit: number) {
   const rows = await db.select({
     id: notices.id, title: notices.title, body: notices.body, audience: notices.audience, createdOn: notices.createdOn, createdBy: notices.createdBy,
     branchId: notices.branchId, branchName: branches.name, batchName: batches.name, author: users.name,
   })
     .from(notices).leftJoin(branches, eq(branches.id, notices.branchId)).leftJoin(batches, eq(batches.id, notices.batchId))
     .leftJoin(users, eq(users.id, notices.createdBy))
-    .where(isStaff(actor) ? forStaff(actor) : await forFamily(db, actor))
+    .where(which)
     .orderBy(desc(notices.createdOn), desc(notices.id)).limit(limit);
   return rows.map(({ createdBy, ...row }) => ({ ...row, canRemove: isStaff(actor) && mayRemove(actor, { createdBy, branchId: row.branchId }) }));
 }

@@ -1,20 +1,23 @@
 "use client";
 
 import {
-  CalendarBlank, ChalkboardTeacher, ChatCircleText, CurrencyInr, Exam, FileXls, GearSix, HouseSimple, List, Megaphone, PaperPlaneTilt, PhoneCall, Student, X,
-  type Icon,
+  CalendarBlank, CalendarCheck, ChalkboardTeacher, ChatCircleText, CurrencyInr, Exam, FileXls, GearSix, HouseSimple, List, Megaphone, PaperPlaneTilt, PhoneCall,
+  Student, X, type Icon,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
-import { cn } from "@/ui/cn";
+import { cn } from "./cn";
 
 const ICONS = {
   today: HouseSimple, enquiries: PhoneCall, students: Student, batches: ChalkboardTeacher, timetable: CalendarBlank, tests: Exam, fees: CurrencyInr,
-  messages: PaperPlaneTilt, questions: ChatCircleText, notices: Megaphone, reports: FileXls, setup: GearSix,
+  attendance: CalendarCheck, messages: PaperPlaneTilt, questions: ChatCircleText, notices: Megaphone, reports: FileXls, setup: GearSix,
 } satisfies Record<string, Icon>;
 
-export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; waiting?: number };
+/** `exact` is for a first page, whose address the others start with. */
+export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; waiting?: number; exact?: boolean };
+
+const isActive = (item: NavItem, path: string) => path === item.href || (!item.exact && path.startsWith(`${item.href}/`));
 
 function Items({ groups }: { groups: NavItem[][] }) {
   const path = usePathname();
@@ -24,7 +27,7 @@ function Items({ groups }: { groups: NavItem[][] }) {
         <ul key={group[0].href} className="flex flex-col gap-0.5">
           {group.map((item) => {
             const Sign = ICONS[item.icon];
-            const active = item.href === "/office" ? path === "/office" : path.startsWith(item.href);
+            const active = isActive(item, path);
             return (
               <li key={item.href}>
                 <Link
@@ -79,5 +82,28 @@ export function PhoneNav({ groups, head, foot }: { groups: NavItem[][]; head: Re
         <div className="mt-4 border-t border-line px-3 pt-4 pb-2">{foot}</div>
       </dialog>
     </div>
+  );
+}
+
+/** The pages a family opens most, within reach of a thumb. The rest is behind "Menu". */
+export function BottomNav({ items }: { items: NavItem[] }) {
+  const path = usePathname();
+  return (
+    <nav aria-label="Most used" className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-sheet pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <ul className="mx-auto flex max-w-lg">
+        {items.map((item) => {
+          const Sign = ICONS[item.icon];
+          const active = isActive(item, path);
+          return (
+            <li key={item.href} className="min-w-0 flex-1">
+              <Link href={item.href} aria-current={active ? "page" : undefined} className={cn("flex min-h-15 flex-col items-center justify-center gap-0.5 text-xs font-medium", active ? "text-pen" : "text-soft")}>
+                <Sign size={24} weight={active ? "fill" : "regular"} aria-hidden />
+                <span className="max-w-full truncate px-0.5">{item.label}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }
