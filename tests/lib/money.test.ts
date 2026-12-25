@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatRupees, parseRupees, splitEvenly } from "@/lib/money";
+import { formatRupees, parseRupees, splitEvenly, rupeesInWords } from "@/lib/money";
 
 describe("formatRupees", () => {
   it("groups digits the Indian way and hides empty paise", () => {
@@ -29,5 +29,17 @@ describe("splitEvenly", () => {
     expect(splitEvenly(24_000_00, 4)).toEqual([6_000_00, 6_000_00, 6_000_00, 6_000_00]);
     const parts = splitEvenly(9_999_50, 4);
     expect(parts.reduce((a, b) => a + b, 0)).toBe(9_999_50);
+  });
+});
+
+describe("rupeesInWords", () => {
+  it("counts in lakh and crore, as receipts do", () => {
+    expect(rupeesInWords(5_500_00)).toBe("Rupees five thousand five hundred only");
+    expect(rupeesInWords(1_24_015_00)).toBe("Rupees one lakh twenty-four thousand fifteen only");
+    expect(rupeesInWords(3_00_00_007_00)).toBe("Rupees three crore seven only");
+  });
+  it("names the paise when there are any", () => {
+    expect(rupeesInWords(900_50)).toBe("Rupees nine hundred and fifty paise only");
+    expect(rupeesInWords(1_00)).toBe("Rupees one only");
   });
 });

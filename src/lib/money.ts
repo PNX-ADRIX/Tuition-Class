@@ -24,3 +24,20 @@ export function splitEvenly(paise: number, parts: number): number[] {
   const share = Math.floor(paise / parts / 100) * 100;
   return Array.from({ length: parts }, (_, i) => (i === 0 ? paise - share * (parts - 1) : share));
 }
+
+const SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const UNITS: [number, string][] = [[1_00_00_000, "crore"], [1_00_000, "lakh"], [1_000, "thousand"], [100, "hundred"]];
+
+function inWords(n: number): string {
+  if (n < 20) return SMALL[n];
+  if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? `-${SMALL[n % 10]}` : "");
+  const [size, name] = UNITS.find(([unit]) => n >= unit)!;
+  return `${inWords(Math.floor(n / size))} ${name}${n % size ? ` ${inWords(n % size)}` : ""}`;
+}
+
+/** "Rupees one lakh twenty thousand only", for receipts. */
+export function rupeesInWords(paise: number): string {
+  const rest = paise % 100;
+  return `Rupees ${inWords(Math.floor(paise / 100))}${rest ? ` and ${inWords(rest)} paise` : ""} only`;
+}

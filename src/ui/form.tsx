@@ -1,6 +1,7 @@
 "use client";
 
 import { CircleNotch, WarningCircle } from "@phosphor-icons/react";
+import { unstable_rethrow } from "next/navigation";
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { FormState } from "@/lib/forms";
 import { buttonClass } from "./button";
@@ -13,6 +14,8 @@ import { say } from "./toast";
 export type FormAction = (before: FormState<any>, form: FormData) => Promise<FormState<any>>;
 
 type Now = { state: FormState; pending: boolean; pressed?: string; /** Something was changed since the last answer. */ changed?: boolean };
+const NO_ANSWER = "The connection dropped, so this may or may not have been saved. Check before you send it again.";
+
 const Current = createContext<Now>({ state: {}, pending: false });
 export const useForm = () => useContext(Current);
 
@@ -26,25 +29,30 @@ type Props = {
 };
 
 export function Form({ action, children, className, send, keep = false, onDone }: Props) {
-  const [state, submit, pending] = useActionState(action, {});
-  const [pressed, setPressed] = useState("");
-  const [changedTurn, setChangedTurn] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   const closePopup = useClosePopup();
   const latest = useRef({ onDone, closePopup, keep });
   useEffect(() => { latest.current = { onDone, closePopup, keep }; });
 
-  useEffect(() => {
-    if (!state.turn) return;
-    if (state.done === undefined) {
-      form.current?.querySelector<HTMLElement>("[aria-invalid=true], [data-form-error]")?.focus();
-      return;
-    }
-    if (state.done) say(state.done);
+  const [state, submit, pending] = useActionState<FormState, FormData>(async (before, data) => {
+    const answer = await action(before, data).catch((error): FormState => {
+      unstable_rethrow(error);
+      return { turn: (before.turn ?? 0) + 1, error: NO_ANSWER };
+    });
+    if (answer.done === undefined) return answer;
+    // All of this happens now and not after rendering, because saving can take this very form off the page.
+    if (answer.done) say(answer.done);
     if (!latest.current.keep) form.current?.reset();
-    latest.current.onDone?.(state);
+    latest.current.onDone?.(answer);
     // An answer with something to read, such as a new password, stays open.
-    if (state.data === undefined) latest.current.closePopup?.();
+    if (answer.data === undefined) latest.current.closePopup?.();
+    return answer;
+  }, {});
+  const [pressed, setPressed] = useState("");
+  const [changedTurn, setChangedTurn] = useState(0);
+
+  useEffect(() => {
+    if (state.turn && state.done === undefined) form.current?.querySelector<HTMLElement>("[aria-invalid=true], [data-form-error]")?.focus();
   }, [state]);
 
   return (
