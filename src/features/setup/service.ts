@@ -189,6 +189,8 @@ export async function saveTeacherProfile(db: Db, actor: Actor, userId: number, i
 }
 
 /** Rooms, teachers and subjects for the timetable forms. */
+export type Choices = Awaited<ReturnType<typeof timetableChoices>>;
+
 export async function timetableChoices(db: Db, actor: Actor) {
   if (!can(actor, "batches.edit")) return { rooms: [], teachers: [], subjects: [] };
   const [roomList, teachers, subjectList] = await Promise.all([listRooms(db, actor), listTeachers(db, actor), listSubjects(db)]);

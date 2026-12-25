@@ -32,6 +32,11 @@ describe("entering marks", () => {
     expect(exam.students.map((s) => [s.name, s.score, s.absent])).toEqual([["Asha", 17.5, false], ["Rohan", null, false]]);
     expect(exam.missing).toBe(1);
   });
+  it("never drops a remark that was written without marks", async () => {
+    const { id } = await make();
+    await expect(saveMarks(db, a.teacher, id, { [asha.student.id]: { score: null, absent: false, remark: "Left early" } }))
+      .rejects.toMatchObject({ field: `score-${asha.student.id}`, message: "Write Asha's marks, or tick Absent." });
+  });
   it("refuses marks above the maximum, below zero, or for someone else's student", async () => {
     const { id } = await make();
     await expect(enter(id, 25.5, 1)).rejects.toThrow("Asha: marks must be from 0 to 25.");

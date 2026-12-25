@@ -12,7 +12,7 @@ import { say } from "./toast";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type FormAction = (before: FormState<any>, form: FormData) => Promise<FormState<any>>;
 
-type Now = { state: FormState; pending: boolean; pressed?: string };
+type Now = { state: FormState; pending: boolean; pressed?: string; /** Something was changed since the last answer. */ changed?: boolean };
 const Current = createContext<Now>({ state: {}, pending: false });
 export const useForm = () => useContext(Current);
 
@@ -28,6 +28,7 @@ type Props = {
 export function Form({ action, children, className, send, keep = false, onDone }: Props) {
   const [state, submit, pending] = useActionState(action, {});
   const [pressed, setPressed] = useState("");
+  const [changedTurn, setChangedTurn] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   const closePopup = useClosePopup();
   const latest = useRef({ onDone, closePopup, keep });
@@ -46,9 +47,10 @@ export function Form({ action, children, className, send, keep = false, onDone }
   }, [state]);
 
   return (
-    <Current value={{ state, pending, pressed }}>
+    <Current value={{ state, pending, pressed, changed: changedTurn === state.turn }}>
       <form
         ref={form} action={submit} noValidate className={className}
+        onChange={() => setChangedTurn(state.turn ?? 0)} onClick={(event) => { if ((event.target as HTMLElement).closest("button[type=button]")) setChangedTurn(state.turn ?? 0); }}
         onSubmit={(event) => {
           // React would clear the fields after every answer, also when something has to be corrected.
           event.preventDefault();
@@ -68,9 +70,9 @@ export function Form({ action, children, className, send, keep = false, onDone }
 
 /** A problem that belongs to no single field. */
 export function FormError({ name, className }: { name?: string; className?: string }) {
-  const { state } = useForm();
+  const { state, changed } = useForm();
   const message = name ? state.errors?.[name] : state.error;
-  if (!message) return null;
+  if (!message || changed) return null;
   return (
     <p role="alert" tabIndex={-1} data-form-error className={cn("flex gap-2 rounded-control bg-bad-wash px-3.5 py-2.5 text-[15px] text-bad outline-none", className)}>
       <WarningCircle size={20} weight="fill" className="mt-0.5 shrink-0" aria-hidden />

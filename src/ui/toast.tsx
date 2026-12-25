@@ -21,7 +21,7 @@ export function Toasts() {
     return () => { window.removeEventListener(EVENT, show); clearTimeout(timer); };
   }, []);
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex justify-center lg:bottom-8">
+    <div role="status" className="pointer-events-none fixed inset-x-4 top-18 z-50 flex justify-center lg:top-5">
       {text && (
         <p className="toast flex items-center gap-2 rounded-control bg-ink px-4 py-3 text-[15px] font-medium text-white">
           <CheckCircle size={20} weight="fill" aria-hidden />{text}

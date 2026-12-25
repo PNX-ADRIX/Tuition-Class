@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NotFoundError, UserError } from "@/lib/errors";
-import { choice, choices, day, id, maybeDay, maybeId, maybeRupees, needed, readForm, rupees, tick, toState, whole, words } from "@/lib/forms";
+import { choice, choices, day, each, id, maybeDay, maybeId, maybeRupees, maybeScore, needed, readForm, rupees, tick, toState, whole, words } from "@/lib/forms";
 
 const form = (entries: [string, string][]) => {
   const data = new FormData();
@@ -43,6 +43,25 @@ describe("reading a form", () => {
     const data = new FormData();
     data.append("it", new File(["x"], "x.txt"));
     expect(readForm({ it: needed("Write a name.") }, data)).toEqual({ errors: { it: "Write a name." } });
+  });
+});
+
+describe("one value for each student", () => {
+  const field = { mark: each(choice(["present", "absent"], "Pick one.")) };
+  it("is read by the student's number", () => {
+    expect(readForm(field, form([["mark-12", "present"], ["mark-7", "absent"], ["mark-x", "present"], ["mark-0", "present"], ["other-3", "absent"], ["mark", "absent"]])))
+      .toEqual({ values: { mark: { 12: "present", 7: "absent" } } });
+    expect(readForm(field, form([]))).toEqual({ values: { mark: {} } });
+  });
+  it("shows a problem at the right student", () => {
+    expect(readForm(field, form([["mark-12", "late"], ["mark-7", "absent"]]))).toEqual({ errors: { "mark-12": "Pick one." } });
+  });
+  it("reads test marks with up to two decimals, and an empty box as no mark", () => {
+    const score = (text: string) => readForm({ score: each(maybeScore) }, form([["score-4", text]]));
+    expect(score("43.5")).toEqual({ values: { score: { 4: 43.5 } } });
+    expect(score(" 0 ")).toEqual({ values: { score: { 4: 0 } } });
+    expect(score("")).toEqual({ values: { score: { 4: null } } });
+    for (const wrong of ["4,5", "-1", "12.345", "AB", "1e2"]) expect(score(wrong), wrong).toEqual({ errors: { "score-4": "Write a number, like 42 or 42.5." } });
   });
 });
 

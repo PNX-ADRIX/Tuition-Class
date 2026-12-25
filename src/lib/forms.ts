@@ -14,19 +14,33 @@ export type FormState<Data = unknown> = {
 
 /** Reads one field. Problems are thrown as a UserError in words the person can act on. */
 type Field<T> = (values: FormDataEntryValue[]) => T;
-export type Fields = Record<string, Field<unknown>>;
-export type Values<F extends Fields> = { [K in keyof F]: ReturnType<F[K]> };
+/** One value for each student: "mark-12" and "mark-15" are read as { 12: …, 15: … }. */
+type Each<T> = { each: Field<T> };
+export type Fields = Record<string, Field<unknown> | Each<unknown>>;
+export type Values<F extends Fields> = { [K in keyof F]: F[K] extends Each<infer T> ? Record<number, T> : F[K] extends Field<infer T> ? T : never };
 
 /** Reads only the fields named here. Anything else a browser sends is ignored. */
 export function readForm<F extends Fields>(fields: F, form: FormData): { values: Values<F>; errors?: undefined } | { values?: undefined; errors: Record<string, string> } {
   const values: Record<string, unknown> = {};
   const errors: Record<string, string> = {};
-  for (const [name, read] of Object.entries(fields)) {
+  const readOne = (name: string, field: Field<unknown>, keep: (value: unknown) => void) => {
     try {
-      values[name] = read(form.getAll(name));
+      keep(field(form.getAll(name)));
     } catch (error) {
       if (!(error instanceof UserError)) throw error;
       errors[name] = error.message;
+    }
+  };
+  for (const [name, field] of Object.entries(fields)) {
+    if (typeof field === "function") {
+      readOne(name, field, (value) => { values[name] = value; });
+      continue;
+    }
+    const group: Record<number, unknown> = {};
+    values[name] = group;
+    for (const key of new Set(form.keys())) {
+      const number = key.startsWith(`${name}-`) ? toId(key.slice(name.length + 1)) : null;
+      if (number !== null) readOne(key, field.each, (value) => { group[number] = value; });
     }
   }
   return Object.keys(errors).length ? { errors } : { values: values as Values<F> };
@@ -101,6 +115,16 @@ export const rupees = (message: string): Field<number> => (values) => {
 
 /** An amount that may be left empty, which means ₹0. */
 export const maybeRupees: Field<number> = (values) => (text(values) ? rupees("Write an amount, like 1500.")(values) : 0);
+
+/** A test mark. An empty box means it isn't written yet. */
+export const maybeScore: Field<number | null> = (values) => {
+  const value = text(values);
+  if (!value) return null;
+  if (!/^\d{1,4}(\.\d{1,2})?$/.test(value)) throw new UserError("Write a number, like 42 or 42.5.");
+  return Number(value);
+};
+
+export const each = <T>(field: Field<T>): Each<T> => ({ each: field });
 
 export const whole = (message: string, min: number, max: number): Field<number> => (values) => {
   const value = text(values);

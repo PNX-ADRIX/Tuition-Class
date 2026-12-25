@@ -79,6 +79,7 @@ export async function saveMarks(db: Db, actor: Actor, examId: number, entries: R
       const score = entry.absent ? null : entry.score;
       if (score !== null && !(score >= 0 && score <= exam.maxMarks)) throw new UserError(`${student.name}: marks must be from 0 to ${exam.maxMarks}.`, `score-${studentId}`);
       const given = entry.absent || score !== null;
+      if (!given && entry.remark.trim()) throw new UserError(`Write ${student.name}'s marks, or tick Absent.`, `score-${studentId}`);
       if ((student.score !== null || student.absent) && student.score !== score) corrected.push({ studentId, from: student.score, to: score });
       if (!given) {
         await tx.delete(marks).where(and(eq(marks.examId, examId), eq(marks.studentId, studentId)));
