@@ -1,0 +1,87 @@
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Db } from "@/db/client";
+import { settings } from "@/db/schema";
+import { claimPayment, confirmClaim, rejectClaim, upiLink, waitingClaims } from "@/features/fees/claims";
+import { cancelPayment, planLedger, recordPayment, studentFees } from "@/features/fees/service";
+import { addStudent, smallAcademy, type Academy } from "../helpers/academy";
+import { testDb } from "../helpers/db";
+import { addBranch, addPerson } from "../helpers/people";
+
+let db: Db;
+let a: Academy;
+let s: Awaited<ReturnType<typeof addStudent>>;
+const today = "2026-12-25";
+const rupees = (n: number) => n * 100;
+let serial = 100_000_000_000;
+const utr = () => String(++serial);
+beforeAll(async () => { db = await testDb(); await db.insert(settings).values({ upiId: "academy@upi" }); });
+beforeEach(async () => { a = await smallAcademy(db); s = await addStudent(db, a); });
+
+const claim = (values = {}) => ({ planId: s.plan.id, amountPaise: rupees(6000), reference: utr(), ...values });
+
+describe("a parent paying by UPI", () => {
+  it("doesn't change the balance until the office confirms, which makes the receipt", async () => {
+    const { id } = await claimPayment(db, s.parent, claim(), today);
+    expect((await planLedger(db, s.plan.id, today)).balancePaise).toBe(rupees(24000));
+    expect((await waitingClaims(db, a.accountant)).map((c) => c.id)).toEqual([id]);
+
+    const payment = await confirmClaim(db, a.accountant, id, today);
+    expect(payment.receiptNo).toMatch(/^IA\/2026-27\//);
+    expect((await planLedger(db, s.plan.id, today)).balancePaise).toBe(rupees(18000));
+    expect(await waitingClaims(db, a.accountant)).toHaveLength(0);
+    await expect(confirmClaim(db, a.accountant, id, today)).rejects.toThrow("This payment was already checked.");
+  });
+  it("is confirmed once even when two people click together", async () => {
+    const { id } = await claimPayment(db, s.parent, claim(), today);
+    const results = await Promise.allSettled([confirmClaim(db, a.accountant, id, today), confirmClaim(db, a.manager, id, today)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect((await planLedger(db, s.plan.id, today)).balancePaise).toBe(rupees(18000));
+  });
+  it("tells the parent why when the office can't find the money, and lets them try again", async () => {
+    const input = claim();
+    const { id } = await claimPayment(db, s.parent, input, today);
+    await expect(rejectClaim(db, a.accountant, id, " ")).rejects.toThrow("Write why, so the parent knows what to do.");
+    await rejectClaim(db, a.accountant, id, "Not in our bank statement");
+    const [plan] = await studentFees(db, s.parent, s.student.id, today);
+    expect(plan.claims[0]).toMatchObject({ status: "rejected", rejectReason: "Not in our bank statement" });
+    await expect(claimPayment(db, s.parent, input, today)).resolves.toBeTruthy();
+  });
+  it("needs the 12-digit reference, used only once", async () => {
+    await expect(claimPayment(db, s.parent, claim({ reference: "12345" }), today)).rejects.toThrow("Write the 12-digit UPI reference from your payment app.");
+    const reference = utr();
+    await claimPayment(db, s.parent, claim({ reference }), today);
+    await expect(claimPayment(db, s.parent, claim({ reference }), today)).rejects.toThrow("This UPI reference was already sent.");
+    const counter = utr();
+    await recordPayment(db, a.accountant, { planId: s.plan.id, amountPaise: rupees(100), method: "upi", reference: counter, receivedOn: today }, today);
+    await expect(claimPayment(db, s.parent, claim({ reference: counter }), today)).rejects.toThrow("This UPI reference was already sent.");
+  });
+  it("can't be for more than what's left after the payments still being checked", async () => {
+    await claimPayment(db, s.parent, claim({ amountPaise: rupees(20000) }), today);
+    await expect(claimPayment(db, s.parent, claim({ amountPaise: rupees(4001) }), today)).rejects.toThrow("The balance is ₹4,000.");
+    await expect(claimPayment(db, s.parent, claim({ amountPaise: 0 }), today)).rejects.toThrow("Write an amount above ₹0.");
+  });
+  it("is only for your own child, and only checked in the child's branch", async () => {
+    const stranger = await addStudent(db, a);
+    await expect(claimPayment(db, stranger.parent, claim(), today)).rejects.toThrow("Not found");
+    const { id } = await claimPayment(db, s.login, claim(), today);
+    const other = await addPerson(db, "accountant", (await addBranch(db)).id);
+    expect(await waitingClaims(db, other)).toHaveLength(0);
+    await expect(confirmClaim(db, other, id, today)).rejects.toThrow("Not found");
+    await expect(rejectClaim(db, a.counsellor, id, "x")).rejects.toThrow("You don't have access to this.");
+  });
+  it("goes back to the parent when its receipt is cancelled", async () => {
+    const { id } = await claimPayment(db, s.parent, claim(), today);
+    const payment = await confirmClaim(db, a.accountant, id, today);
+    await cancelPayment(db, a.manager, payment.id, "Bank returned it", today);
+    const [plan] = await studentFees(db, s.parent, s.student.id, today);
+    expect(plan.claims[0].rejectReason).toBe("Receipt cancelled: Bank returned it");
+  });
+});
+
+describe("the UPI link", () => {
+  it("carries the academy, the amount in rupees and what it's for", () => {
+    const link = new URL(upiLink({ upiId: "academy@upi", name: "Ingenious Academy" }, { amountPaise: 6_000_50, note: "IA-2026-0001" }));
+    expect(link.protocol).toBe("upi:");
+    expect(Object.fromEntries(link.searchParams)).toEqual({ pa: "academy@upi", pn: "Ingenious Academy", am: "6000.50", cu: "INR", tn: "IA-2026-0001" });
+  });
+});

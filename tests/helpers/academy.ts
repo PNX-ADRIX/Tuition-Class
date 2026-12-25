@@ -1,5 +1,7 @@
 import type { Db } from "@/db/client";
-import { batches, courses, rooms, slots, subjects } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { batches, consents, courses, enrolments, feePlans, guardians, instalments, rooms, slots, students, subjects, users } from "@/db/schema";
+import { addMonths } from "@/lib/dates";
 import type { Actor } from "@/lib/permissions";
 import { addBranch, addPerson } from "./people";
 
@@ -55,3 +57,35 @@ export async function addSlotRow(db: Db, values: { batchId: number; subjectId: n
 
 export type Academy = Awaited<ReturnType<typeof smallAcademy>>;
 export type { Actor };
+
+type StudentOptions = {
+  name?: string; parentName?: string; parentPhone?: string; whatsapp?: boolean; joinedOn?: string;
+  /** Rupees for each instalment, due on the first of each month from April. */
+  instalments?: number[];
+};
+
+/** A student with a parent, a place in the batch and a fee plan, written straight to the tables. */
+export async function addStudent(db: Db, a: Pick<Academy, "branch" | "batch" | "course">, options: StudentOptions = {}) {
+  const n = next();
+  const { name = `Student ${n}`, parentName = `Parent ${n}`, parentPhone = `8${100_000_000 + n}`, whatsapp = true, joinedOn = "2026-04-01", instalments: amounts = [6000, 6000, 6000, 6000] } = options;
+  const [existing] = await db.select().from(users).where(eq(users.loginId, parentPhone));
+  const [parentUser] = existing ? [existing] : await db.insert(users)
+    .values({ role: "parent", name: parentName, loginId: parentPhone, phone: parentPhone, passwordHash: "x", mustChangePassword: false }).returning();
+  const [studentUser] = await db.insert(users).values({ role: "student", name, loginId: `T-${n}`, passwordHash: "x", mustChangePassword: false }).returning();
+  const [student] = await db.insert(students)
+    .values({ admissionNo: `T-${n}`, userId: studentUser.id, branchId: a.branch.id, name, classLevel: "Class 10", joinedOn }).returning();
+  await db.insert(guardians).values({ studentId: student.id, userId: parentUser.id, relation: "Mother" });
+  await db.insert(consents).values([
+    { studentId: student.id, kind: "data" as const, givenBy: parentName, givenOn: joinedOn },
+    ...(whatsapp ? [{ studentId: student.id, kind: "whatsapp" as const, givenBy: parentName, givenOn: joinedOn }] : []),
+  ]);
+  await db.insert(enrolments).values({ studentId: student.id, batchId: a.batch.id, joinedOn });
+  const total = amounts.reduce((x, y) => x + y, 0) * 100;
+  const [plan] = await db.insert(feePlans)
+    .values({ studentId: student.id, courseId: a.course.id, title: a.course.name, feePaise: total, startsOn: "2026-04-01", endsOn: "2027-03-31" }).returning();
+  if (amounts.length) {
+    await db.insert(instalments).values(amounts.map((amount, i) => ({ planId: plan.id, dueOn: addMonths("2026-04-01", i), amountPaise: amount * 100 })));
+  }
+  const actor = (row: typeof users.$inferSelect): Actor => ({ id: row.id, role: row.role, name: row.name, branchId: row.branchId });
+  return { student, plan, parent: actor(parentUser), login: actor(studentUser), parentPhone };
+}

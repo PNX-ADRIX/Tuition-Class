@@ -1,5 +1,5 @@
 {
-  "id": "8646e271-64e9-4521-91a2-1437c9afcc3f",
+  "id": "1dc896fe-b567-49ee-ae6c-a4e25085716a",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -2630,6 +2630,22 @@
         }
       },
       "indexes": {
+        "payments_one_upi_reference": {
+          "name": "payments_one_upi_reference",
+          "columns": [
+            {
+              "expression": "reference",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"payments\".\"method\" = 'upi' and \"payments\".\"cancelled_on\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "payments_plan_id_index": {
           "name": "payments_plan_id_index",
           "columns": [

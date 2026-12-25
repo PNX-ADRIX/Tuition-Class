@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { hashPassword, newOneTimePassword, verifyPassword } from "@/lib/auth/password";
-import { LIGHT } from "../helpers/accounts";
+
+vi.unmock("@/lib/auth/cost");
 
 describe("passwords", () => {
   it("stores a different hash each time and still recognises the password", async () => {
@@ -18,10 +19,10 @@ describe("passwords", () => {
     expect(new Set(made).size).toBe(200);
     for (const password of made) expect(password).toMatch(/^[a-hjkmnp-z2-9]{8}$/);
   });
-  it("keeps the strength with the hash, so it can be raised without locking anyone out", async () => {
-    const light = await hashPassword("same words", LIGHT);
-    expect(light.startsWith("scrypt$1024$8$1$")).toBe(true);
-    expect(await verifyPassword("same words", light)).toBe(true);
+  it("hashes at full strength, and still accepts a lighter hash from before", async () => {
     expect((await hashPassword("same words")).startsWith("scrypt$32768$8$3$")).toBe(true);
+    const old = "scrypt$1024$8$1$YW4tb2xkLXNhbHQtMTIzNA$PSPlMzABLQ51QnLvLnxwg4klJC3yXNcTltxphDHtBAA";
+    expect(await verifyPassword("same words", old)).toBe(true);
+    expect(await verifyPassword("other words", old)).toBe(false);
   });
 });

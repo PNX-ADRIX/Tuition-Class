@@ -478,6 +478,7 @@ CREATE INDEX "marks_student_id_index" ON "marks" USING btree ("student_id");--> 
 CREATE INDEX "messages_status_index" ON "messages" USING btree ("status");--> statement-breakpoint
 CREATE INDEX "messages_student_id_index" ON "messages" USING btree ("student_id");--> statement-breakpoint
 CREATE INDEX "notices_created_on_index" ON "notices" USING btree ("created_on");--> statement-breakpoint
+CREATE UNIQUE INDEX "payments_one_upi_reference" ON "payments" USING btree ("reference") WHERE "payments"."method" = 'upi' and "payments"."cancelled_on" is null;--> statement-breakpoint
 CREATE INDEX "payments_plan_id_index" ON "payments" USING btree ("plan_id");--> statement-breakpoint
 CREATE INDEX "payments_received_on_index" ON "payments" USING btree ("received_on");--> statement-breakpoint
 CREATE INDEX "questions_student_id_index" ON "questions" USING btree ("student_id");--> statement-breakpoint

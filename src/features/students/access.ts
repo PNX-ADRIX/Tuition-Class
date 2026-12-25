@@ -1,0 +1,26 @@
+import { eq } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { guardians, students } from "@/db/schema";
+import { NotFoundError } from "@/lib/errors";
+import { can, inBranch, type Actor, type Permission } from "@/lib/permissions";
+
+/** The students this person may see as family: themselves, or their children. Staff can be parents too. */
+export async function childIds(db: Db, actor: Actor): Promise<number[]> {
+  const rows = actor.role === "student"
+    ? await db.select({ id: students.id }).from(students).where(eq(students.userId, actor.id))
+    : await db.select({ id: guardians.studentId }).from(guardians).where(eq(guardians.userId, actor.id));
+  return rows.map((row) => row.id);
+}
+
+/** Anyone else's child looks the same as one that doesn't exist. */
+export async function requireChild(db: Db, actor: Actor, studentId: number): Promise<void> {
+  if (!(await childIds(db, actor)).includes(studentId)) throw new NotFoundError();
+}
+
+/** Staff with this permission in the student's branch, or the student's own family. */
+export async function requireStaffOrFamily(db: Db, actor: Actor, permission: Permission, studentId: number): Promise<void> {
+  const [student] = await db.select({ branchId: students.branchId }).from(students).where(eq(students.id, studentId));
+  if (!student) throw new NotFoundError();
+  if (can(actor, permission) && inBranch(actor, student.branchId)) return;
+  await requireChild(db, actor, studentId);
+}

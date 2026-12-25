@@ -1,24 +1,22 @@
 import { randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { UserError } from "@/lib/errors";
+import { COST } from "./cost";
 
-type Cost = { N: number; r: number; p: number };
-/** OWASP's scrypt setting for 32 MB of memory. */
-const COST: Cost = { N: 32_768, r: 8, p: 3 };
 const KEY_BYTES = 32;
 /** No 0/o, 1/l/i: people read these passwords aloud over the phone. */
 const EASY_TO_READ = "abcdefghjkmnpqrstuvwxyz23456789";
 
-function derive(password: string, salt: Buffer, { N, r, p }: Cost): Promise<Buffer> {
+function derive(password: string, salt: Buffer, { N, r, p }: typeof COST): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     scrypt(password.normalize("NFKC"), salt, KEY_BYTES, { N, r, p, maxmem: 256 * N * r }, (error, key) => (error ? reject(error) : resolve(key)));
   });
 }
 
 /** "scrypt$N$r$p$salt$key": old hashes keep working when COST is raised. */
-export async function hashPassword(password: string, cost: Cost = COST): Promise<string> {
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
-  const key = await derive(password, salt, cost);
-  return ["scrypt", cost.N, cost.r, cost.p, salt.toString("base64url"), key.toString("base64url")].join("$");
+  const key = await derive(password, salt, COST);
+  return ["scrypt", COST.N, COST.r, COST.p, salt.toString("base64url"), key.toString("base64url")].join("$");
 }
 
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {

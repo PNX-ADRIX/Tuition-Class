@@ -32,7 +32,7 @@ export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 export const AUDIENCES = ["everyone", "staff", "families"] as const;
 export type Audience = (typeof AUDIENCES)[number];
-export const MESSAGE_KINDS = ["absent", "fee", "receipt", "class"] as const;
+export const MESSAGE_KINDS = ["absent", "fee", "receipt"] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
 const id = () => integer().primaryKey().generatedAlwaysAsIdentity();
@@ -347,6 +347,7 @@ export const payments = pgTable("payments", {
   createdAt: createdAt(),
 }, (t) => [
   unique().on(t.financialYear, t.serial),
+  uniqueIndex("payments_one_upi_reference").on(t.reference).where(sql`${t.method} = 'upi' and ${t.cancelledOn} is null`),
   index().on(t.planId), index().on(t.receivedOn),
   check("payments_amount", sql`${t.amountPaise} > 0`),
 ]);
@@ -430,7 +431,8 @@ export const messages = pgTable("messages", {
   body: text().notNull(),
   /** The same event never writes two messages. */
   eventKey: text().notNull().unique(),
-  status: text({ enum: ["waiting", "sent", "withdrawn"] }).notNull().default("waiting"),
+  /** "withdrawn" by the system when the event was undone, "skipped" by the office. */
+  status: text({ enum: ["waiting", "sent", "withdrawn", "skipped"] }).notNull().default("waiting"),
   createdOn: day().notNull(),
   sentAt: moment(),
   sentBy: integer().references(() => users.id),

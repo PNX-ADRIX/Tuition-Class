@@ -4,7 +4,6 @@ import { users } from "@/db/schema";
 import { hashPassword } from "@/lib/auth/password";
 import { readSession, signIn } from "@/lib/auth/service";
 import { eq } from "drizzle-orm";
-import { LIGHT } from "../helpers/accounts";
 import { at, morning, parentAccount as makeParent } from "../helpers/accounts";
 import { testDb } from "../helpers/db";
 
@@ -19,7 +18,7 @@ describe("signing in", () => {
     expect((await readSession(db, token, morning))?.name).toBe("Parent");
   });
   it("accepts an admission number in small letters", async () => {
-    await db.insert(users).values({ role: "student", name: "Asha", loginId: "IA-2026-0001", passwordHash: await hashPassword("first-pass-1", LIGHT) });
+    await db.insert(users).values({ role: "student", name: "Asha", loginId: "IA-2026-0001", passwordHash: await hashPassword("first-pass-1") });
     const result = await signIn(db, { login: " ia-2026-0001 ", password: "first-pass-1" }, morning);
     expect(result.mustChangePassword).toBe(true);
   });
