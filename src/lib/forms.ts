@@ -146,3 +146,10 @@ export const choice = <const T extends string>(options: readonly T[], message = 
 
 export const choices = <const T extends string>(options: readonly T[]): Field<T[]> => (values) =>
   values.map((value) => choice(options)([value]));
+
+/** One uploaded file. Browsers send an empty one when nothing was picked. */
+export const upload = (message: string): Field<File> => (values) => {
+  const file = values.at(-1);
+  if (!(file instanceof File) || file.size === 0) throw new UserError(message);
+  return file;
+};

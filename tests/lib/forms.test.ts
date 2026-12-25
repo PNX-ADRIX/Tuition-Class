@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NotFoundError, UserError } from "@/lib/errors";
-import { choice, choices, day, each, id, maybeDay, maybeId, maybeRupees, maybeScore, needed, readForm, rupees, tick, toState, whole, words } from "@/lib/forms";
+import { choice, choices, day, each, id, maybeDay, maybeId, maybeRupees, maybeScore, needed, readForm, rupees, tick, toState, upload, whole, words } from "@/lib/forms";
 
 const form = (entries: [string, string][]) => {
   const data = new FormData();
@@ -73,5 +73,21 @@ describe("a problem becomes something the form can show", () => {
   it("leaves anything else alone, so it isn't hidden", () => {
     expect(toState(new NotFoundError())).toBeNull();
     expect(toState(new Error("disk full"))).toBeNull();
+  });
+});
+
+describe("a file in a form", () => {
+  const send = (file: File) => {
+    const data = new FormData();
+    data.append("it", file);
+    return readForm({ it: upload("Pick the Excel file first.") }, data);
+  };
+  it("is handed on as it came", async () => {
+    const file = send(new File(["rows"], "students.xlsx")).values?.it as File;
+    expect(await file.text()).toBe("rows");
+  });
+  it("is asked for when nothing was picked, which browsers send as an empty file", () => {
+    expect(send(new File([], ""))).toEqual({ errors: { it: "Pick the Excel file first." } });
+    expect(readForm({ it: upload("Pick the Excel file first.") }, form([["it", "students.xlsx"]]))).toEqual({ errors: { it: "Pick the Excel file first." } });
   });
 });
