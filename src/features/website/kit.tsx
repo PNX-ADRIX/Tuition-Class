@@ -17,13 +17,16 @@ export function Kit() {
 function markMenu() {
   const links = [...document.querySelectorAll<HTMLAnchorElement>(".nav__links .nav__link[href^='#']")];
   const watch = new IntersectionObserver((parts) => {
-    const now = parts.find((part) => part.isIntersecting)?.target.id;
-    if (now === undefined) return;
+    const here = parts.filter((part) => part.isIntersecting).map((part) => `#${part.target.id}`);
+    if (!here.length) return;
+    const now = links.find((link) => here.includes(link.hash));
     for (const link of links) {
-      if (link.hash === `#${now}`) link.setAttribute("aria-current", "true");
+      if (link === now) link.setAttribute("aria-current", "true");
       else link.removeAttribute("aria-current");
     }
   }, { rootMargin: "-50% 0px" });
-  for (const part of document.querySelectorAll("main > section, footer")) watch.observe(part);
+  // Teachers and results are inside a section, so every part the menu names is watched too.
+  const named = links.map((link) => document.getElementById(link.hash.slice(1))).filter((part) => part !== null);
+  for (const part of new Set([...document.querySelectorAll("main > section, footer"), ...named])) watch.observe(part);
   return () => watch.disconnect();
 }

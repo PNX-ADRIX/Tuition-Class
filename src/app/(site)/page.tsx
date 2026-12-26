@@ -1,15 +1,16 @@
 import type { CSSProperties } from "react";
 import { getDb } from "@/db/client";
+import { Academy } from "@/features/website/academy";
 import { Arrow, BookLink } from "@/features/website/book-link";
 import { BookingForm } from "@/features/website/booking-form";
 import { Courses } from "@/features/website/courses";
 import { Frame } from "@/features/website/frame";
 import { readSite } from "@/features/website/load";
 import { AnswerWindow, AttendanceWindow, FeesWindow, MarksWindow, ParentsPhone } from "@/features/website/pictures";
-import { nextClasses, type NextClass, type PublicSite } from "@/features/website/public";
+import { nextClasses, type NextClass } from "@/features/website/public";
 import { questions } from "@/features/website/questions";
 import { dayName, exampleOf, headline, hours, lead, where } from "@/features/website/words";
-import { formatMonth, timeInIndia, todayInIndia, WEEKDAYS, weekdayOf } from "@/lib/dates";
+import { timeInIndia, todayInIndia, WEEKDAYS, weekdayOf } from "@/lib/dates";
 import { count } from "@/lib/labels";
 
 /*
@@ -52,7 +53,7 @@ export default async function HomePage() {
       </section>
 
       {site.courses.length > 0 && (
-        <section className="section grow" id="courses" aria-labelledby="courses-h">
+        <section className="section grow" id="courses" style={{ "--hm": 2 } as CSSProperties} aria-labelledby="courses-h">
           <div className="wrap">
             <div className="section-head">
               <h2 id="courses-h">Courses, batches and fees</h2>
@@ -97,16 +98,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {site.about.length > 0 && (
-        <section className="section grow" id="about" aria-labelledby="about-h">
-          <div className="wrap grid">
-            <div className="section-head span-5"><h2 id="about-h">About the academy</h2></div>
-            <div className="span-6 start-7 stack-5">{site.about.map((text) => <p key={text} className="t-lead">{text}</p>)}</div>
-          </div>
-        </section>
-      )}
-      {site.teachers.length > 0 && <Teachers teachers={site.teachers} />}
-      {site.results.length > 0 && <Results results={site.results} />}
+      <Academy about={site.about} teachers={site.teachers} results={site.results} />
 
       <section className="section grow book" id="book" aria-labelledby="book-h">
         <div className="wrap grid">
@@ -132,7 +124,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="section grow" id="questions" aria-labelledby="questions-h">
+      <section className="section grow" id="questions" style={{ "--hm": 2 } as CSSProperties} aria-labelledby="questions-h">
         <div className="wrap grid">
           <div className="span-5">
             <div className="section-head"><h2 id="questions-h">Questions parents ask</h2><p>Ask the office anything else when they call.</p></div>
@@ -161,42 +153,5 @@ function Coming({ classes }: { classes: NextClass[] }) {
         ))}
       </ul>
     </div>
-  );
-}
-
-function Teachers({ teachers }: Pick<PublicSite, "teachers">) {
-  return (
-    <section className="section grow" id="teachers" aria-labelledby="teachers-h">
-      <div className="wrap">
-        <div className="section-head"><h2 id="teachers-h">Teachers</h2><p>Who teaches what, and what they studied.</p></div>
-        <ul className="rows people">
-          {teachers.map((teacher) => (
-            <li key={teacher.name}>
-              <div><h3>{teacher.name}</h3><p>{teacher.teaches}</p></div>
-              <div><p>{teacher.qualification}</p>{teacher.about && <p className="t-small">{teacher.about}</p>}</div>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
-function Results({ results }: Pick<PublicSite, "results">) {
-  return (
-    <section className="section grow" id="results" aria-labelledby="results-h">
-      <div className="wrap">
-        <div className="section-head"><h2 id="results-h">Results our students shared</h2><p>Each student agreed after the result came out.</p></div>
-        <ul className="rows results">
-          {results.map((result) => (
-            <li key={`${result.studentName} ${result.exam}`}>
-              <span className="rows__name">{result.studentName}</span>
-              <span className="rows__value">{result.score}</span>
-              <p className="t-small">{result.exam}, {formatMonth(result.resultOn)}</p>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
   );
 }

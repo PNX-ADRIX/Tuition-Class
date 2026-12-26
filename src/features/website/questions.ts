@@ -9,7 +9,7 @@ export function questions(site: PublicSite): { question: string; answer: string 
     },
     {
       question: "How do I pay the fees?",
-      answer: `At the office, by cash, UPI, card, cheque or bank transfer. ${site.paysByUpi ? "You can also pay by UPI from your phone and send us the reference number. The receipt appears once the office has seen the money. " : ""}The dates are agreed at admission and stay on your child's page.`,
+      answer: `At the office by cash, ${site.paysByUpi ? "card, cheque or bank transfer, or by UPI from your phone. The receipt appears once the office has seen the money." : "UPI, card, cheque or bank transfer."} The dates are agreed at admission.`,
     },
     {
       question: "What if my child leaves in the middle of the course?",
@@ -17,7 +17,7 @@ export function questions(site: PublicSite): { question: string; answer: string 
     },
     {
       question: "How do I sign in?",
-      answer: "With your mobile number and the password you get at admission, which you change the first time. All your children here show under one sign-in. Your child can sign in too, with the admission number.",
+      answer: "With your mobile number and the password you get at admission. All your children here show under one sign-in. Your child can sign in too, with the admission number.",
     },
     ...(site.minimumAge === null ? [] : [{ question: "How old must my child be?", answer: `At least ${site.minimumAge} on the day they join.` }]),
     {

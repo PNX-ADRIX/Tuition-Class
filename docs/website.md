@@ -18,6 +18,8 @@ One page with what a parent asks before joining, and two small ones: Fees and re
 | Questions parents ask | `src/features/website/questions.ts`; refund days, lowest age and UPI come from Set-up | |
 | Branches, office hours, phone, email, WhatsApp | Set-up, Academy, and Set-up, Branches and rooms | Not shown |
 
+The text about the academy, its teachers and its results share one section, because a small academy has little of each.
+
 While the sample academy is loaded, the page carries a Demo mark, hides phone, email and WhatsApp, and asks search engines to stay away.
 
 ## Rules for its words
