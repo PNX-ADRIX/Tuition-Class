@@ -26,7 +26,7 @@ export function Parents({ example, name }: { example: Shown; name: string }) {
     <section className="section grow ground-brand tour" id="parents" aria-labelledby="parents-h">
       <div className="wrap tour__pin">
         <div className="tour__words">
-          <h2 id="parents-h">What parents see on their phone</h2>
+          <h2 id="parents-h">Your child&apos;s page on your phone</h2>
           <ol className="tour__steps">
             {STEPS.map(({ name, text, more, Sheet }, i) => (
               <li key={name} className="tour__step" data-on={i === 0 ? "" : undefined}>

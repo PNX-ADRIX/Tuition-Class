@@ -40,6 +40,7 @@ export async function startScene({ main, holder, tiles, week }: SceneParts): Pro
   if (!context) return;
   const buttons = [...main.querySelectorAll<HTMLElement>(".element")];
   const plan = main.querySelector<HTMLElement>(".week__table");
+  const head = main.querySelector<HTMLElement>(".week > .section-head");
   const list = main.querySelector<HTMLElement>(".courses");
 
   const renderer = new WebGLRenderer({ canvas, context });
@@ -79,6 +80,8 @@ export async function startScene({ main, holder, tiles, week }: SceneParts): Pro
   let first: Pose, last: Pose | undefined;
   /** On a phone the name stands in two rows, and the row it becomes is wider than the screen until it has shrunk. */
   let stacked = false;
+  /** The words of the week stand above it, and not beside it. */
+  let above = false;
   /** An element's place in the page's main part, which is also its place on the canvas before anything is scrolled. */
   const boxOf = (element: HTMLElement): Box => {
     let [x, y] = [0, 0];
@@ -103,7 +106,7 @@ export async function startScene({ main, holder, tiles, week }: SceneParts): Pro
     first = { x: boxes[0].x + boxes[0].width / 2 + 3 * step, y: -ground, z: front * step, tilt: -QUARTER, turn: 0, scale: step };
     names.measure(view, boxes, ground, first);
     table.layFloor(Math.ceil(width / HORIZON / step / 2) + 1, Math.ceil((view.eye.z * (1 / HORIZON - 1)) / step / PITCH) + 1, names.tiles.map(({ stood }) => stood));
-    if (plan) { const box = boxOf(plan); last = fit(view, { ...box, y: box.y - height }, table.corners(), -0.72, -0.1); }
+    if (plan) { const box = boxOf(plan); above = !!head && boxOf(head).y + head.offsetHeight <= box.y; last = fit(view, { ...box, y: box.y - height }, table.corners(), -0.72, -0.1); }
 
     const reach = width * 0.75;
     Object.assign(lamp.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 10, far: 5000 });
@@ -133,10 +136,12 @@ export async function startScene({ main, holder, tiles, week }: SceneParts): Pro
     const to = last ?? first;
     const shrunk = stacked && last ? smooth(clamp(p / 0.36)) : way;
     const scale = Math.exp(mix(Math.log(first.scale), Math.log(to.scale), shrunk));
+    // Below its words it lands in its place in the page and goes the rest of the way with it, so that it never passes over them.
+    const below = above ? (1 - p) * view.height * way * way : 0;
     // Sideways and into the distance it moves in its own measure, so that it stays where it is while it shrinks.
     const [middle, half] = [(pose: Pose) => (pose.x - view.width / 2) / pose.scale, view.width / 2];
     place(board, {
-      x: half + scale * mix(middle(first), middle(to), shrunk), y: mix(first.y, to.y, way) + Math.sin(way * Math.PI) * view.height * 0.1, z: scale * mix(first.z / first.scale, to.z / to.scale, way), scale,
+      x: half + scale * mix(middle(first), middle(to), shrunk), y: mix(first.y, to.y, way) - below + Math.sin(way * Math.PI) * view.height * 0.1, z: scale * mix(first.z / first.scale, to.z / to.scale, way), scale,
       tilt: mix(first.tilt, to.tilt - along.value * 0.05, way), turn: mix(first.turn, to.turn + across.value * 0.05, way),
     });
     view.look(rest.x + across.value * view.width * 0.05, rest.y + along.value * view.height * 0.06);
@@ -168,11 +173,13 @@ export async function startScene({ main, holder, tiles, week }: SceneParts): Pro
     renderer.render(scene, view.camera);
   };
 
+  // Where the words come in depends on where they stand, so that has to be known first.
+  measure();
   const moves = gsap.context(() => {
     if (!last && !plan) return;
     gsap.to(scroll, { p: 1, ease: "none", onUpdate: wake, scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom top", scrub: 0.45 } });
-    // The words of the second part come in when the tiles have made room for them. On a phone that is later, because the week passes over them.
-    gsap.fromTo([".week > .section-head", ".week > .courses"], { opacity: 0, y: 32 }, { opacity: 1, y: 0, ease: "none", stagger: 0.15, scrollTrigger: { trigger: "#courses", start: () => (stacked ? "top 20%" : "top 42%"), end: () => (stacked ? "top 2%" : "top 8%"), scrub: true } });
+    // The words of the second part come in when the tiles have made room for them.
+    gsap.fromTo([".week > .section-head", ".week > .courses"], { opacity: 0, y: () => (above ? 0 : 32) }, { opacity: 1, y: 0, ease: "none", stagger: 0.15, scrollTrigger: { trigger: "#courses", start: () => (above ? "top 27%" : "top 42%"), end: () => (above ? "top 10%" : "top 8%"), scrub: 0.45, invalidateOnRefresh: true } });
   }, main);
 
   /* ---------- The pointer ---------- */
