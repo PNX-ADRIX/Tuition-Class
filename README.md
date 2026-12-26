@@ -47,7 +47,9 @@ Staff and parents sign in with a 10-digit mobile number. Students sign in with t
 | Teacher | Vivek Apte | `9000000006` | `sample1234` | Today (office) | Own batches: attendance, tests, notices |
 | Teacher | Shalini Menon | `9000000007` | `sample1234` | Today (office) | Own batches |
 | Teacher | Rahul Tiwari | `9000000008` | `sample1234` | Today (office) | Own batches |
+| Teacher | Farida Ansari | `9000000009` | `sample1234` | Today (office) | Own batches |
 | Teacher, Station Road | Nilesh Gaikwad | `9000000010` | `sample1234` | Today (office) | Own batches |
+| Teacher, Station Road | Asha Pillai | `9000000011` | `sample1234` | Today (office) | Own batches |
 | Parent, one child | Prakash Deshmukh | `9100000001` | `sample1234` | Diya's home page | Diya only |
 | Parent, three children | Anita Chavan | `9100000013` | `sample1234` | First child's home page | Diya, Yash and Dev |
 | Student | Diya Deshmukh | `IA-2026-0001` | `sample1234` | Own home page | Own records only |
@@ -88,7 +90,7 @@ A staff member whose own child studies here sees that child under "My children".
 
 | Screen | What the visitor sees | What moves |
 |---|---|---|
-| 1. The name | "Ingenious" spelled with six real elements: In, Ge, Ni, O, U, S. Six big tiles of metal, ice, glowing glass and sulphur, with the row of a periodic table rising behind them | The tiles lean towards the pointer. A click or tap turns one over and tells what the element is good for. A tile can be turned by dragging |
+| 1. The name | "Ingenious" spelled with six real elements: In, Ge, Ni, O, U, S. Six big tiles of metal, ice, glowing glass and sulphur, with the rows of a periodic table rising behind them | The tiles lean towards the pointer. A click or tap turns one over and tells what the element is good for. A tile can be turned by dragging |
 | 2. Courses and fees | The academy's real week in 3D: a column for each day, a row for each hour, each class with its subject's colour. Beside it the list of courses with fees and open seats | Scrolling lays the name tiles down, and they become part of the week. Opening a course raises its classes. Pointing at a class names it, clicking it opens its course |
 | 3. Your child's page on your phone | A phone on a blue ground with the parents' real pages: attendance, marks, fees, answers from the office | The section stays still while you scroll. The phone turns from side to side and each page comes out of it. The phone can be turned by hand |
 | 4. Teachers | One solid tile for each teacher, with initials, subject and studies, in the colour that the subject has in the week. "About the academy" and results join this screen once the owner writes them | The tiles turn towards the pointer |
