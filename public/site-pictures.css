@@ -127,9 +127,9 @@
 .pp-ask .pp-soft { font-size: 13px; }
 .pp-answer { display: grid; gap: 2px; margin-top: 4px; padding-left: 14px; border-left: 2px solid var(--action); }
 
-/* a phone shows the last three, so the three pictures stay two screens together */
+/* a phone shows the last two, so the three pictures stay two screens together */
 @container pp-window (max-width: 399px) {
-  .pp-rows--days .pp-row:nth-child(n + 5), .pp-test:nth-child(n + 4), .pp-rows--fees .pp-row:nth-child(n + 4) { display: none; }
+  .pp-rows--days .pp-row:nth-child(n + 4), .pp-test:nth-child(n + 3), .pp-rows--fees .pp-row:nth-child(n + 4) { display: none; }
 }
 
 /* from 400: rows on one line, on the ground the frame has */

@@ -63,10 +63,10 @@ export default async function HomePage() {
         </section>
       )}
 
-      <section className="section" id="parents" style={{ "--h": 2 } as CSSProperties} data-moment="pinned-chapters" aria-labelledby="parents-h">
+      <section className="section" id="parents" style={{ "--h": 2, "--hm": 2 } as CSSProperties} data-moment="pinned-chapters" aria-labelledby="parents-h">
         <div className="wrap mo-pc__grid">
           <div className="mo-pc__text">
-            <h2 id="parents-h">What parents see on the phone</h2>
+            <h2 id="parents-h">What parents see: attendance, marks and fees</h2>
             <ol className="mo-pc__steps">
               <li className="mo-pc__step">
                 <h3>Attendance, class by class</h3>

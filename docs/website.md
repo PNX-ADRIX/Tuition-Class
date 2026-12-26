@@ -10,7 +10,7 @@ One page with what a parent asks before joining, and two small ones: Fees and re
 | Text under it | Counted: the largest batch (up to 40 seats) and the lowest fee | One sentence about the classroom and the phone |
 | Next class, and next classes with a free seat | The timetable | Not shown |
 | Courses, batches and fees | Courses and fees, "Show on the website". Open seats are counted from today's batch lists | Not shown |
-| What parents see on the phone | Drawn, with the names and times of a real batch | An example batch |
+| What parents see: attendance, marks and fees | Drawn, with the names and times of a real batch | An example batch |
 | About the academy | Set-up, Academy | Not shown |
 | Teachers | Set-up, Website: ticked one by one. Phone numbers never show | Not shown |
 | Results | Set-up, Website: only with the date the student agreed | Not shown |

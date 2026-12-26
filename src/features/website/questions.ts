@@ -21,8 +21,8 @@ export function questions(site: PublicSite): { question: string; answer: string 
     },
     ...(site.minimumAge === null ? [] : [{ question: "How old must my child be?", answer: `At least ${site.minimumAge} on the day they join.` }]),
     {
-      question: "Who can see my child's details?",
-      answer: "You, your child, the academy's office and the teachers of your child's batches. You can ask the office for a copy, or for the record to be removed.",
+      question: "Who can see my child's marks and details?",
+      answer: "You, your child, the academy's office and the teachers of your child's batches. No other family can. You can ask the office for a copy, or for the record to be removed.",
     },
   ];
 }

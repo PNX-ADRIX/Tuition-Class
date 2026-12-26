@@ -58,7 +58,7 @@ function CoursesMenu({ site, today, to }: Props) {
         ))}
         <a className="menu-card span-3 start-10" href={to("parents")}>
           <div className="panel"><FeesWindow {...exampleOf(site, today)} /></div>
-          <span className="t-card">What parents see on the phone</span>
+          <span className="t-card">What parents see</span>
           <span className="t-small muted">Attendance, marks and fees</span>
         </a>
       </div>

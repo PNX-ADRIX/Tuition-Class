@@ -44,7 +44,7 @@
 .courses > li { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); scroll-margin-top: calc(var(--nav) + var(--s-5)); }
 .courses h3 { font: 500 var(--t-lead)/1.4 var(--font-text); letter-spacing: -0.01em; }
 .courses__what { grid-column: 1 / span 4; }
-.courses__what p { font-size: var(--t-small); line-height: 1.5; }
+@media (min-width: 1024px) { .courses__what p { font-size: var(--t-small); line-height: 1.5; } }
 .courses__batches { grid-column: 5 / span 6; display: grid; gap: var(--s-4); align-content: start; }
 .courses > li > .courses__fee { grid-column: 11 / span 2; justify-self: end; max-width: none; text-align: right; font-variant-numeric: tabular-nums; }
 .courses__fee span { display: block; }
@@ -57,7 +57,7 @@
 .week i { display: grid; place-items: center; height: 28px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); font: 500 var(--t-label)/1 var(--font-text); color: var(--muted); }
 .week .on { background: var(--action); box-shadow: none; color: var(--action-ink); }
 @media (max-width: 1023px) {
-  .courses > li { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--s-3); }
+  .courses > li { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--s-4); }
   .courses__what { grid-column: 1; }
   .courses > li > .courses__fee { grid-column: 2; grid-row: 1; }
   .courses__batches { grid-column: 1 / -1; }
@@ -66,6 +66,7 @@
   .batch { grid-template-columns: 200px minmax(0, 1fr); column-gap: var(--s-3); }
   .week { grid-row: 1; grid-template-columns: repeat(7, 26px); gap: 3px; }
   .batch__note { grid-column: 1 / -1; margin-top: var(--s-2); }
+  .courses > li { padding-block: var(--s-5); }
 }
 
 /* ---------- Teachers and results: rows on the page's two halves ---------- */
@@ -80,11 +81,11 @@
 .booking--sent { display: grid; justify-items: start; gap: var(--s-6); }
 .booking select { appearance: none; padding-right: 36px; background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%235d6470' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E") right 12px center / 12px no-repeat; }
 .steps { display: grid; gap: var(--s-5); counter-reset: step; }
-.steps li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s-4); align-items: center; }
+.steps li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--s-4); align-items: center; } /* as wide as a day in the list below */
 @media (max-width: 639px) { .booking { padding: 0; border-radius: 0; background: none; } }
 
 .book__left { display: grid; gap: var(--s-7); align-content: start; }
-.book__left .section-head { margin-bottom: 0; }
+.book .book__left .section-head { margin-bottom: 0; }
 /* On a phone the form comes before the list of classes, so it isn't a screen away from its heading. */
 @media (max-width: 1023px) {
   .book > .wrap { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: var(--s-6); }
@@ -92,7 +93,7 @@
   .book .booking { grid-column: 1 / -1; }
   .coming { order: 1; }
 }
-.coming h3 { font: 500 var(--t-body)/1.5 var(--font-text); letter-spacing: 0; margin-bottom: var(--s-3); }
+.coming h3 { font: 500 var(--t-lead)/1.4 var(--font-text); letter-spacing: -0.01em; margin-bottom: var(--s-4); }
 .coming ul { display: grid; gap: var(--s-3); }
 .coming li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--s-4); align-items: center; line-height: 1.5; }
 .coming b { font-weight: 500; }
@@ -101,6 +102,7 @@
 .coming__day { display: grid; place-content: center; justify-items: center; height: 48px; border-radius: var(--r-sm); background: var(--action-ink); font: 500 var(--t-label)/1.2 var(--font-text); }
 .coming__day b { font-size: var(--t-lead); line-height: 1.1; }
 .answer-picture { overflow: hidden; border-radius: var(--r-lg); }
+@media (max-width: 639px) { .faq > .faq__item { padding-block: var(--s-5); } }
 @media (max-width: 1023px) { .answer-picture { margin-bottom: var(--s-6); } }
 
 /* ---------- The last screen ---------- */
@@ -112,6 +114,9 @@
 .legal-links a:hover, .legal-links a[aria-current] { color: var(--ink); }
 
 .grid > .section-head { align-content: start; }
+/* The link of a step stays in reach while its text is folded away, so it is only as loud as the step's heading. */
+.mo-pc__step > .link { justify-self: start; }
+.is-live .mo-pc__step:not(.is-on) > .link { color: var(--muted); }
 .statement .t-label { margin-bottom: var(--s-5); }
 
 /* ---------- The small pages ---------- */
