@@ -1,8 +1,12 @@
 import { Fragment } from "react";
 import { formatPhone, normalisePhone } from "@/lib/phone";
 import { BookLink } from "./book-link";
+import { Brick } from "./brick";
+import { Lean } from "./lean";
+import { nameTiles } from "./name-tiles";
 import { parts } from "./nav";
 import type { PublicBranch, PublicSite } from "./public";
+import { NAME_LOOKS } from "./scene/looks";
 import { officeRows, placeOf } from "./words";
 
 type Props = { site: PublicSite; year: string; to: (part: string) => string; /** The small page being read. */ page?: string };
@@ -14,7 +18,7 @@ export function SiteFooter({ site, year, to, page }: Props) {
   const phone = site.isSample ? "" : site.phone;
   const small = [{ href: "/fees", name: "Fees and refunds" }, { href: "/privacy", name: "Privacy" }];
   return (
-    <footer className="footer closing footer--visit grow" id="contact" aria-labelledby="close-h">
+    <footer className="footer closing footer--visit footer--dark ground-inverse grow" id="contact" aria-labelledby="close-h">
       <div className="wrap">
         <div className="closing__cta close--type">
           <div className="section-head">
@@ -22,6 +26,7 @@ export function SiteFooter({ site, year, to, page }: Props) {
             <p>Pick a course and a branch, and the office calls you.</p>
           </div>
           <BookLink to={to("book")} large />
+          <NameInTiles site={site} />
         </div>
         <div className="closing__links">
           <div className="grid">
@@ -47,13 +52,31 @@ export function SiteFooter({ site, year, to, page }: Props) {
               <a href="/login">Sign in</a>
             </nav>
             <div className="footer__legal">
-              <span>© {year} {site.name}{site.isSample && ". Demo: the courses, branches and fees here are made up."}</span>
+              <span>© {year} {site.name}{site.isSample && ". Demo: the people, courses, branches and fees here are made up."}</span>
               <span className="legal-links">{small.map(({ href, name }) => <a key={href} href={href} aria-current={page === href ? "page" : undefined}>{name}</a>)}</span>
             </div>
           </div>
         </div>
       </div>
     </footer>
+  );
+}
+
+/** The page ends as it began, with the name. */
+function NameInTiles({ site }: { site: PublicSite }) {
+  return (
+    <>
+      <ul className="closing__tiles" aria-hidden="true">
+        {nameTiles(site).map(({ symbol, number, name }, i) => (
+          <li key={symbol}>
+            <Brick {...NAME_LOOKS[i % NAME_LOOKS.length]}>
+              <span>{number}</span><span className="element__symbol">{symbol}</span><span className="element__name">{name}</span>
+            </Brick>
+          </li>
+        ))}
+      </ul>
+      <Lean />
+    </>
   );
 }
 

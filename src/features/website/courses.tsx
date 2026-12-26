@@ -6,7 +6,8 @@ import { subjectColour } from "./scene/looks";
 import type { Week, WeekSlot } from "./week-table";
 import { batchNote, batchTime, hourName, hours } from "./words";
 
-const painted = (subject: number) => { const { paint, ink } = subjectColour(subject); return { "--paint": paint, "--on": ink } as CSSProperties; };
+/** The colour of a subject, by its place in the week. */
+export const painted = (subject: number) => { const { paint, ink } = subjectColour(subject); return { "--paint": paint, "--on": ink } as CSSProperties; };
 
 /** The courses with their fees. One is open at a time, and its classes stand up in the week beside the list. */
 export function Courses({ courses, week, branches, today }: { courses: PublicCourse[]; week: Week; branches: number; today: string }) {

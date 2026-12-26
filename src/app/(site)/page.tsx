@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { Academy } from "@/features/website/academy";
 import { Arrow, BookLink } from "@/features/website/book-link";
 import { BookingForm } from "@/features/website/booking-form";
-import { Courses, WeekTable } from "@/features/website/courses";
+import { Courses, painted, WeekTable } from "@/features/website/courses";
 import { Elements } from "@/features/website/elements";
 import { Frame } from "@/features/website/frame";
 import { readSite, siteDb } from "@/features/website/load";
@@ -11,7 +11,7 @@ import { Parents } from "@/features/website/parents";
 import { nextClasses, type NextClass } from "@/features/website/public";
 import { questions } from "@/features/website/questions";
 import { Stage } from "@/features/website/stage";
-import { weekOf } from "@/features/website/week-table";
+import { weekOf, type Subject } from "@/features/website/week-table";
 import { exampleOf, headline, hours, lead, where } from "@/features/website/words";
 import { timeInIndia, todayInIndia, WEEKDAYS, weekdayOf } from "@/lib/dates";
 import { count } from "@/lib/labels";
@@ -67,7 +67,7 @@ export default async function HomePage() {
 
       <Parents example={example} name={site.name} />
 
-      <Academy about={site.about} teachers={site.teachers} results={site.results} />
+      <Academy about={site.about} teachers={site.teachers} results={site.results} subjects={week.subjects} />
 
       <section className="section grow book" id="book" style={{ "--hm": 2 } as CSSProperties} aria-labelledby="book-h">
         <div className="wrap grid">
@@ -81,7 +81,7 @@ export default async function HomePage() {
                 <li key={step}><span className="step-num" aria-hidden="true">{i + 1}</span>{step}</li>
               ))}
             </ol>
-            {withSeats.length > 0 && <Coming classes={withSeats} />}
+            {withSeats.length > 0 && <Coming classes={withSeats} subjects={week.subjects} />}
           </div>
           <div className="span-6 start-7">
             <BookingForm
@@ -94,28 +94,24 @@ export default async function HomePage() {
       </section>
 
       <section className="section grow" id="questions" style={{ "--hm": 2 } as CSSProperties} aria-labelledby="questions-h">
-        <div className="wrap grid">
-          <div className="span-5">
-            <div className="section-head"><h2 id="questions-h">Questions parents ask</h2><p>Ask the office anything else when they call.</p></div>
-          </div>
-          <div className="faq span-6 start-7">
-            {questions(site).map(({ question, answer }) => <div key={question} className="faq__item"><h3>{question}</h3><p>{answer}</p></div>)}
-          </div>
+        <div className="wrap asks">
+          <div className="section-head"><h2 id="questions-h">Questions parents ask</h2><p>Ask the office anything else when they call.</p></div>
+          {questions(site).map(({ question, answer }) => <div key={question} className="asks__one"><h3>{question}</h3><p>{answer}</p></div>)}
         </div>
       </section>
     </Frame>
   );
 }
 
-/** Straight from the timetable: when a child could sit in. */
-function Coming({ classes }: { classes: NextClass[] }) {
+/** Straight from the timetable: when a child could sit in. The day has the colour of the class's subject. */
+function Coming({ classes, subjects }: { classes: NextClass[]; subjects: Subject[] }) {
   return (
     <div className="coming">
       <h3>Next classes with a free seat</h3>
       <ul>
         {classes.map((one) => (
           <li key={`${one.batchName} ${one.branchName}`}>
-            <span className="coming__day"><b>{Number(one.date.slice(8))}</b>{WEEKDAYS[weekdayOf(one.date) - 1].slice(0, 3)}</span>
+            <span className="coming__day" style={painted(subjects.findIndex((subject) => subject.name === one.subjectName))}><b>{Number(one.date.slice(8))}</b>{WEEKDAYS[weekdayOf(one.date) - 1].slice(0, 3)}</span>
             <span><b>{one.batchName}</b><span>{one.subjectName}, {hours(one.from, one.to)}. {count(one.open, "seat")} open.</span></span>
           </li>
         ))}

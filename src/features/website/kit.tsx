@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 const SCRIPTS = ["/assets/system.js", "/assets/motion/motion.js"];
 
-/** The design kit's own scripts move parts of the page about (the menu, the two moments), so they start after React has read it. */
+/** The design kit's own scripts move parts of the page about (the menu, the first screen's entrance), so they start after React has read it. */
 export function Kit() {
   useEffect(() => {
     for (const script of SCRIPTS) import(/* turbopackIgnore: true */ script).catch((error) => console.error(error));

@@ -129,7 +129,10 @@ async function fill(db: Db, today: string, passwordHash: string) {
   await addStaff("manager", "Irfan Sayyed", 1);
   const teachers: Actor[] = [];
   for (const [i, name] of TEACHERS.entries()) teachers.push(await addStaff("teacher", name, i < 4 ? 0 : 1));
-  await db.insert(teacherProfiles).values(teachers.map((person, i) => ({ userId: person.id, teaches: ["Physics", "Chemistry", "Maths", "Biology", "Maths", "Science"][i], onWebsite: i < 4 })));
+  await db.insert(teacherProfiles).values(teachers.map((person, i) => ({
+    userId: person.id, teaches: ["Physics", "Chemistry", "Maths", "Biology", "Maths", "Science"][i], onWebsite: i < 4,
+    qualification: ["MSc Physics, BEd", "MSc Chemistry", "MSc Maths, BEd", "MSc Zoology", "BSc Maths, BEd", "BSc, BEd"][i],
+  })));
 
   const lessons = await db.insert(subjects).values(SUBJECTS.map((name) => ({ name }))).returning();
   const offers = await db.insert(courses).values(COURSES.map((course) => ({ ...course, months: 11, onWebsite: true }))).returning();
