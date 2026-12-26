@@ -10,6 +10,9 @@ try {
   console.log(`Sign in with ${made.loginId} and this one-time password: ${made.password}`);
   process.exit(0);
 } catch (error) {
-  console.error(error instanceof UserError ? `${error.message}\nUse it like this: npm run db:owner -- "Full name" 9876543210` : error);
+  const { code } = ((error as Error).cause ?? {}) as { code?: string };
+  // 42P01 is a missing table. Only on a server, because the local database makes its own.
+  if (code === "42P01") console.error("Run npm run db:migrate first.");
+  else console.error(error instanceof UserError ? `${error.message}\nUse it like this: npm run db:owner -- "Full name" 9876543210` : error);
   process.exit(1);
 }

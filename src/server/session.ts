@@ -34,21 +34,30 @@ export async function dropSession() {
   (await cookies()).delete(COOKIE);
 }
 
-/** For every page and action. A one-time password has to be changed before anything else. */
-export async function signedIn(): Promise<Context> {
-  const actor = await currentActor();
-  if (!actor) redirect("/login");
-  if (actor.mustChangePassword) redirect("/change-password");
-  return { db: await getDb(), actor, today: todayInIndia() };
+/**
+  Who may go where. Gives the person back when the page opens for them, or else says where they go instead.
+  A one-time password has to be changed before anything else.
+*/
+export function letIn(actor: SignedIn | null, page: "any" | "office", permission?: Permission) {
+  if (!actor) return "/login";
+  if (actor.mustChangePassword) return "/change-password";
+  if (page === "office" && !isStaff(actor)) return "/home";
+  if (permission && !can(actor, permission)) return "not found";
+  return actor;
 }
 
-/** For office pages. Someone without the permission sees the same page as for a wrong address. */
-export async function staffPage(permission?: Permission): Promise<Context> {
-  const context = await signedIn();
-  if (!isStaff(context.actor)) redirect("/home");
-  if (permission && !can(context.actor, permission)) notFound();
-  return context;
+async function open(page: "any" | "office", permission?: Permission): Promise<Context> {
+  const answer = letIn(await currentActor(), page, permission);
+  if (answer === "not found") notFound();
+  if (typeof answer === "string") redirect(answer);
+  return { db: await getDb(), actor: answer, today: todayInIndia() };
 }
+
+/** For every page and action. */
+export const signedIn = () => open("any");
+
+/** For office pages. Someone without the permission sees the same page as for a wrong address. */
+export const staffPage = (permission?: Permission) => open("office", permission);
 
 /** A record that isn't there, or isn't theirs, shows the not-found page. */
 export async function orNotFound<T>(work: Promise<T>): Promise<T> {
