@@ -41,10 +41,10 @@ export default async function ReportsPage() {
         )}
         {batches.length > 0 && (
           <File title="Attendance" note="One batch for one month, a column for each class.">
-            <form action="/office/files/attendance" className="grid grid-cols-2 items-end gap-3 sm:flex">
+            <form action="/office/files/attendance" className="grid items-end gap-3 sm:flex">
               <SelectField name="batchId" label="Batch" options={batches.map((batch) => ({ value: batch.id, label: batch.name }))} />
               <TextField name="month" label="Month" type="month" defaultValue={today.slice(0, 7)} required />
-              <button className={buttonClass("plain", "md", "max-sm:col-span-2 sm:h-11")}>{get}</button>
+              <button className={buttonClass("plain", "md", "sm:h-11")}>{get}</button>
             </form>
           </File>
         )}

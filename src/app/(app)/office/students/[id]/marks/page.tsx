@@ -8,7 +8,7 @@ import { idFrom, orNotFound, staffPage } from "@/server/session";
 export const metadata: Metadata = { title: "Marks" };
 
 export default async function StudentMarksPage({ params }: PageProps<"/office/students/[id]/marks">) {
-  const { db, actor, today } = await staffPage("students.view");
+  const { db, actor, today } = await staffPage("tests");
   const student = await orNotFound(getStudent(db, actor, idFrom((await params).id)));
   const [results, coming] = await Promise.all([resultsFor(db, actor, student.id), upcomingExams(db, actor, student.id, today)]);
   return <><StudentHead student={student} actor={actor} tab="marks" /><ResultsView results={results} coming={coming} /></>;

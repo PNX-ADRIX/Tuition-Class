@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { openBatches } from "@/features/batches/service";
 import { getEnquiry } from "@/features/enquiries/service";
 import { getSettings } from "@/features/settings/service";
+import { fittingBatch } from "@/features/students/admission";
 import { AdmissionForm } from "@/features/students/admission-form";
 import { can } from "@/lib/permissions";
 import { idFrom, one, orNotFound, staffPage } from "@/server/session";
@@ -16,6 +18,8 @@ export default async function AdmitPage({ searchParams }: PageProps<"/office/stu
   const [enquiry, batches, academy] = await Promise.all([
     asked ? orNotFound(getEnquiry(db, actor, idFrom(asked))) : null, openBatches(db, actor, today), getSettings(db),
   ]);
+  // The family's details were removed, so there is nobody to admit.
+  if (enquiry && !enquiry.phone) notFound();
   const several = new Set(batches.map((batch) => batch.branchId)).size > 1;
   return (
     <>
@@ -23,9 +27,9 @@ export default async function AdmitPage({ searchParams }: PageProps<"/office/stu
         {!enquiry && can(actor, "fees.adjust") && <LinkButton href="/office/students/import" look="plain">Bring in a list</LinkButton>}
       </PageHead>
       <AdmissionForm
-        key={asked} today={today} canDiscount={can(actor, "fees.adjust")} minimumAge={academy.minimumAge} academy={{ name: academy.name, phone: academy.phone, isSample: academy.isSample }}
+        key={asked} today={today} canDiscount={can(actor, "fees.adjust")} takesFees={can(actor, "fees.collect")} minimumAge={academy.minimumAge} academy={{ name: academy.name, phone: academy.phone, isSample: academy.isSample }}
         batches={batches.map((batch) => ({ ...batch, name: several ? `${batch.name} (${batch.branchName})` : batch.name }))}
-        enquiry={enquiry && { id: enquiry.id, studentName: enquiry.studentName, parentName: enquiry.parentName, phone: enquiry.phone, classLevel: enquiry.classLevel, courseId: enquiry.courseId, joined: enquiry.status === "joined" }}
+        enquiry={enquiry && { id: enquiry.id, studentName: enquiry.studentName, parentName: enquiry.parentName, phone: enquiry.phone, classLevel: enquiry.classLevel, batchId: fittingBatch(enquiry, batches), joined: enquiry.status === "joined" }}
       />
     </>
   );

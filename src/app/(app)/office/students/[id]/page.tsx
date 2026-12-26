@@ -6,6 +6,7 @@ import { addParent, consent, editParent, editStudent, enrol, erase, makeMain, mo
 import { DetailsFields, RelationField } from "@/features/students/details-fields";
 import { JoiningFields } from "@/features/students/joining-fields";
 import { LoginForm, PasswordPopup } from "@/features/students/logins";
+import { ParentPhoneField } from "@/features/students/parent-phone";
 import { StudentHead } from "@/features/students/student-head";
 import { getStudent } from "@/features/students/service";
 import { formatDate } from "@/lib/dates";
@@ -14,7 +15,7 @@ import { can } from "@/lib/permissions";
 import { formatPhone } from "@/lib/phone";
 import { idFrom, orNotFound, staffPage } from "@/server/session";
 import { LinkButton, PlainLinkButton } from "@/ui/button";
-import { CheckField, DateField, PhoneField, SelectField, TextField } from "@/ui/fields";
+import { CheckField, DateField, SelectField, TextField } from "@/ui/fields";
 import { ActionButton, Form, FormError, Submit } from "@/ui/form";
 import { Badge, Facts, PageHead, Panel } from "@/ui/page";
 import { PhoneLink } from "@/ui/phone-link";
@@ -199,7 +200,7 @@ function ParentFields({ name, phone, relation }: { name?: string; phone?: string
   return (
     <>
       <TextField name="name" label="Name" defaultValue={name} className="col-span-2" />
-      <PhoneField name="phone" label="Mobile number" defaultValue={phone ? formatPhone(phone) : ""} hint={name ? "They sign in with this number." : undefined} />
+      <ParentPhoneField name="phone" defaultValue={phone ? formatPhone(phone) : ""} hint={name ? "They sign in with this number." : undefined} />
       <RelationField value={relation} />
     </>
   );

@@ -11,10 +11,11 @@ import { closeInstalments, refundOnLeaving } from "@/features/fees/ledger";
 import { planLedger, replaceInstalments } from "@/features/fees/service";
 import { getSettings } from "@/features/settings/service";
 import { oneTimeLogin, readPhone } from "@/lib/auth/accounts";
-import { addDays } from "@/lib/dates";
+import { addDays, formatDate } from "@/lib/dates";
 import { NotFoundError, UserError } from "@/lib/errors";
 import { can, requirePermission, type Actor } from "@/lib/permissions";
-import { checkDiscount, checkSeat, joinBatch, lockBatch, tidyName, type Joining } from "./admission";
+import { phoneDigits } from "@/lib/phone";
+import { checkBirth, checkDiscount, checkSamePerson, checkSeat, joinBatch, lockBatch, tidyName, type Joining } from "./admission";
 
 /* ---------- Reading ---------- */
 
@@ -46,7 +47,7 @@ export async function listStudents(db: Db, actor: Actor, filter: StudentFilter, 
 /** People who can't see contact details can't find someone by them either. */
 function searchFilter(text: string, contact: boolean) {
   if (!text.trim()) return undefined;
-  const digits = text.replace(/\D/g, "");
+  const digits = phoneDigits(text);
   return or(
     contains(students.name, text), contains(students.admissionNo, text),
     contact ? contains(users.name, text) : undefined,
@@ -85,10 +86,11 @@ async function findStudent(db: Db, actor: Actor, studentId: number, lock = false
 
 export type StudentDetails = { name: string; classLevel: string; school: string; dateOfBirth: string | null; phone: string; address: string };
 
-export async function updateStudent(db: Db, actor: Actor, studentId: number, input: StudentDetails) {
+export async function updateStudent(db: Db, actor: Actor, studentId: number, input: StudentDetails, today: string) {
   requirePermission(actor, "admissions");
   const student = await findStudent(db, actor, studentId);
   if (student.erasedOn) throw new UserError(ERASED);
+  checkBirth(input.dateOfBirth, today);
   const name = tidyName(input.name);
   await db.transaction(async (tx) => {
     await tx.update(students).set({
@@ -124,14 +126,14 @@ export async function updateGuardian(db: Db, actor: Actor, input: GuardianDetail
 }
 
 async function findGuardian(db: Db, studentId: number, userId: number) {
-  const [row] = await db.select({ role: users.role, name: users.name, phone: users.phone, isMain: guardians.isMain }).from(guardians)
+  const [row] = await db.select({ role: users.role, name: users.name, phone: users.phone }).from(guardians)
     .innerJoin(users, eq(users.id, guardians.userId)).where(and(eq(guardians.studentId, studentId), eq(guardians.userId, userId)));
   if (!row) throw new NotFoundError();
   return row;
 }
 
 /** A second parent with their own sign-in. Someone who already has an account keeps their password. */
-export async function addGuardian(db: Db, actor: Actor, input: GuardianDetails) {
+export async function addGuardian(db: Db, actor: Actor, input: GuardianDetails & { sameParent?: number | null }) {
   requirePermission(actor, "admissions");
   await findStudent(db, actor, input.studentId);
   const phone = readPhone(input.phone);
@@ -141,12 +143,13 @@ export async function addGuardian(db: Db, actor: Actor, input: GuardianDetails) 
     if (known) {
       const [linked] = await tx.select({ id: guardians.userId }).from(guardians).where(and(eq(guardians.studentId, input.studentId), eq(guardians.userId, known.id)));
       if (linked) throw new UserError(`${known.name} is already linked to this student.`, "phone");
+      checkSamePerson(known, input.name, input.sameParent, "phone");
     }
-    const userId = known?.id ?? (await tx.insert(users)
-      .values({ role: "parent", name: tidyName(input.name), loginId: phone, phone, passwordHash: login.passwordHash }).returning({ id: users.id }))[0].id;
-    await tx.insert(guardians).values({ studentId: input.studentId, userId, relation: input.relation, isMain: false });
-    await recordChange(tx, actor, "added parent", "student", input.studentId, { userId });
-    return { userId, loginId: phone, password: known ? null : login.password };
+    const parent = known ?? (await tx.insert(users)
+      .values({ role: "parent", name: tidyName(input.name), loginId: phone, phone, passwordHash: login.passwordHash }).returning({ id: users.id, name: users.name }))[0];
+    await tx.insert(guardians).values({ studentId: input.studentId, userId: parent.id, relation: input.relation, isMain: false });
+    await recordChange(tx, actor, "added parent", "student", input.studentId, { userId: parent.id });
+    return { userId: parent.id, name: parent.name, loginId: phone, password: known ? null : login.password };
   });
 }
 
@@ -156,7 +159,9 @@ export async function setMainGuardian(db: Db, actor: Actor, input: { studentId: 
   await findStudent(db, actor, input.studentId);
   await db.transaction(async (tx) => {
     const parent = await findGuardian(tx, input.studentId, input.userId);
-    await tx.update(guardians).set({ isMain: sql`${guardians.userId} = ${input.userId}` }).where(eq(guardians.studentId, input.studentId));
+    const parents = await tx.update(guardians).set({ isMain: sql`${guardians.userId} = ${input.userId}` })
+      .where(eq(guardians.studentId, input.studentId)).returning({ isMain: guardians.isMain });
+    if (!parents.some((row) => row.isMain)) throw new NotFoundError();
     if (parent.phone) {
       await tx.update(messages).set({ toName: parent.name, toPhone: parent.phone }).where(and(eq(messages.status, "waiting"), eq(messages.studentId, input.studentId)));
     }
@@ -169,9 +174,12 @@ export async function removeGuardian(db: Db, actor: Actor, input: { studentId: n
   requirePermission(actor, "admissions");
   await findStudent(db, actor, input.studentId);
   await db.transaction(async (tx) => {
-    const parent = await findGuardian(tx, input.studentId, input.userId);
-    if (parent.isMain) throw new UserError("Make another parent the main contact first.");
-    await tx.delete(guardians).where(and(eq(guardians.studentId, input.studentId), eq(guardians.userId, input.userId)));
+    await findGuardian(tx, input.studentId, input.userId);
+    // Asked in the delete itself: a colleague may be making this parent the main contact right now.
+    const removed = await tx.delete(guardians)
+      .where(and(eq(guardians.studentId, input.studentId), eq(guardians.userId, input.userId), eq(guardians.isMain, false)))
+      .returning({ userId: guardians.userId });
+    if (!removed.length) throw new UserError("Make another parent the main contact first.");
     await recordChange(tx, actor, "removed parent", "student", input.studentId, { userId: input.userId });
   });
 }
@@ -257,6 +265,14 @@ export async function enrolStudent(db: Db, actor: Actor, input: Joining & { stud
 
 /* ---------- Leaving ---------- */
 
+/** Why a day can't be the student's last one, or null when it can. */
+export function lastDayProblem(joinedOn: string, leftOn: string, today: string) {
+  if (joinedOn > today) return `The student joins on ${formatDate(joinedOn)}, and can't be marked as left before that day.`;
+  if (leftOn > today) return "The leaving date can't be in the future.";
+  if (leftOn < joinedOn) return `The student joined after this date, on ${formatDate(joinedOn)}.`;
+  return null;
+}
+
 /** What each open fee plan comes to if the student leaves on this date. */
 export async function leavingPreview(db: Db, actor: Actor, studentId: number, leftOn: string) {
   requirePermission(actor, "fees.adjust");
@@ -284,8 +300,8 @@ export async function markLeft(db: Db, actor: Actor, input: { studentId: number;
     const student = await findStudent(tx, actor, input.studentId, true);
     if (student.leftOn) throw new UserError("This student has already left.");
     if (!input.reason.trim()) throw new UserError("Write why the student is leaving.", "reason");
-    if (input.leftOn > today) throw new UserError("The leaving date can't be in the future.", "leftOn");
-    if (input.leftOn < student.joinedOn) throw new UserError("The student joined after this date.", "leftOn");
+    const problem = lastDayProblem(student.joinedOn, input.leftOn, today);
+    if (problem) throw new UserError(problem, "leftOn");
 
     const plans = await tx.select().from(feePlans).where(and(eq(feePlans.studentId, student.id), isNull(feePlans.closedOn))).for("update");
     if (plans.length) {

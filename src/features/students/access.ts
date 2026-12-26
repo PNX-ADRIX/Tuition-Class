@@ -5,6 +5,12 @@ import { ownStudents } from "@/features/batches/access";
 import { NotFoundError } from "@/lib/errors";
 import { can, inBranch, type Actor, type Permission } from "@/lib/permissions";
 
+const STUDENT_TABS = { details: "students.view", attendance: "attendance.mark", marks: "tests", fees: "fees.view" } as const satisfies Record<string, Permission>;
+export type StudentTab = keyof typeof STUDENT_TABS;
+
+/** The pages about one student that this person may open. */
+export const studentTabs = (actor: Actor) => (Object.keys(STUDENT_TABS) as StudentTab[]).filter((tab) => can(actor, STUDENT_TABS[tab]));
+
 /** The students this person may see as family: themselves, or their children. Staff can be parents too. */
 export async function childIds(db: Db, actor: Actor): Promise<number[]> {
   const rows = actor.role === "student"

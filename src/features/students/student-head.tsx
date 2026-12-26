@@ -1,18 +1,16 @@
 import type { ReactNode } from "react";
 import { formatDate } from "@/lib/dates";
-import { can, type Actor } from "@/lib/permissions";
+import type { Actor } from "@/lib/permissions";
 import { Badge, PageHead, Tabs } from "@/ui/page";
+import { studentTabs, type StudentTab } from "./access";
 
 type Student = { id: number; name: string; admissionNo: string; classLevel: string; branchName: string; leftOn: string | null };
-type Tab = "details" | "attendance" | "marks" | "fees";
+const TAB_NAMES: Record<StudentTab, string> = { details: "Details", attendance: "Attendance", marks: "Marks", fees: "Fees" };
 
 /** The top of every page about one student. */
-export function StudentHead({ student, actor, tab, children }: { student: Student; actor: Actor; tab: Tab; children?: ReactNode }) {
+export function StudentHead({ student, actor, tab, children }: { student: Student; actor: Actor; tab: StudentTab; children?: ReactNode }) {
   const base = `/office/students/${student.id}`;
-  const tabs: [Tab, string, string][] = [
-    ["details", "Details", base], ["attendance", "Attendance", `${base}/attendance`], ["marks", "Marks", `${base}/marks`],
-    ...(can(actor, "fees.view") ? [["fees", "Fees", `${base}/fees`] as [Tab, string, string]] : []),
-  ];
+  const tabs = studentTabs(actor);
   return (
     <>
       <PageHead
@@ -21,7 +19,7 @@ export function StudentHead({ student, actor, tab, children }: { student: Studen
       >
         {children}
       </PageHead>
-      <Tabs label="Student" items={tabs.map(([key, label, href]) => ({ href, label, active: key === tab }))} />
+      {tabs.length > 1 && <Tabs label="Student" items={tabs.map((key) => ({ href: key === "details" ? base : `${base}/${key}`, label: TAB_NAMES[key], active: key === tab }))} />}
     </>
   );
 }

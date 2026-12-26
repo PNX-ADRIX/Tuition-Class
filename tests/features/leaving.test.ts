@@ -4,7 +4,7 @@ import type { Db } from "@/db/client";
 import { enrolments, settings, users } from "@/db/schema";
 import { claimPayment } from "@/features/fees/claims";
 import { planLedger, recordPayment, studentFees } from "@/features/fees/service";
-import { enrolStudent, eraseStudent, getStudent, leavingPreview, listStudents, markLeft, moveToBatch } from "@/features/students/service";
+import { enrolStudent, eraseStudent, getStudent, lastDayProblem, leavingPreview, listStudents, markLeft, moveToBatch } from "@/features/students/service";
 import { addBatch, addCourse, addStudent, smallAcademy, type Academy } from "../helpers/academy";
 import { testDb } from "../helpers/db";
 
@@ -88,6 +88,18 @@ describe("leaving early", () => {
     await expect(markLeft(db, a.manager, { ...leave, leftOn: "2027-02-01" }, today)).rejects.toThrow("The leaving date can't be in the future.");
     await markLeft(db, a.manager, leave, today);
     await expect(markLeft(db, a.manager, leave, today)).rejects.toThrow("This student has already left.");
+  });
+});
+
+describe("the last day", () => {
+  it("lies between the day they joined and today, and anything else gets a reason", async () => {
+    expect(lastDayProblem("2026-04-01", "2026-04-01", today)).toBeNull();
+    expect(lastDayProblem("2026-04-01", today, today)).toBeNull();
+    expect(lastDayProblem("2026-04-01", "2026-12-26", today)).toBe("The leaving date can't be in the future.");
+    expect(lastDayProblem("2027-01-04", today, today)).toBe("The student joins on 4 Jan 2027, and can't be marked as left before that day.");
+    const early = "The student joined after this date, on 1 Apr 2026.";
+    expect(lastDayProblem("2026-04-01", "2026-03-31", today)).toBe(early);
+    await expect(markLeft(db, a.manager, { studentId: s.student.id, leftOn: "2026-03-31", reason: "Moved" }, today)).rejects.toMatchObject({ message: early, field: "leftOn" });
   });
 });
 

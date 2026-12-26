@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Tone } from "@/lib/labels";
 import { cn } from "./cn";
+import { TabRow } from "./tab-row";
 
 export function PageHead({ title, note, back, children }: { title: ReactNode; note?: ReactNode; back?: { href: string; label: string }; children?: ReactNode }) {
   return (
@@ -67,7 +68,7 @@ export function Facts({ items, className }: { items: [ReactNode, ReactNode][]; c
 
 export function Tabs({ label, items }: { label: string; items: { href: string; label: string; count?: number; active: boolean }[] }) {
   return (
-    <nav aria-label={label} className="no-print -mx-4 mb-5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
+    <TabRow label={label} chosen={items.find((item) => item.active)?.href}>
       <ul className="flex min-w-max gap-1 border-b border-line">
         {items.map((item) => (
           <li key={item.href}>
@@ -81,7 +82,7 @@ export function Tabs({ label, items }: { label: string; items: { href: string; l
           </li>
         ))}
       </ul>
-    </nav>
+    </TabRow>
   );
 }
 

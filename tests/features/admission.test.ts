@@ -2,10 +2,10 @@ import { eq } from "drizzle-orm";
 import { beforeAll, describe, it } from "vitest";
 import type { Db } from "@/db/client";
 import { consents, enrolments, feePlans, guardians, instalments, settings, students, users } from "@/db/schema";
-import { createEnquiry, getEnquiry } from "@/features/enquiries/service";
-import { admitStudent } from "@/features/students/admission";
+import { createEnquiry, eraseEnquiry, getEnquiry, logCall } from "@/features/enquiries/service";
+import { admitStudent, type Admission } from "@/features/students/admission";
 import { signIn } from "@/lib/auth/service";
-import { smallAcademy } from "../helpers/academy";
+import { smallAcademy, type Academy } from "../helpers/academy";
 import { form, today } from "../helpers/admission";
 import { testDb } from "../helpers/db";
 
@@ -39,18 +39,59 @@ describe("admitting a student", () => {
     const first = await admitStudent(db, a.counsellor, form(a), today);
     const [row] = await db.select({ phone: users.phone }).from(guardians).innerJoin(users, eq(users.id, guardians.userId)).where(eq(guardians.studentId, first.studentId));
     const second = await admitStudent(db, a.counsellor, form(a, { name: "Rohan Verma", parentPhone: `+91 ${row.phone}` }), today);
-    expect(second.parent).toEqual({ loginId: row.phone, password: null });
+    expect(second.parent).toEqual({ name: "Sunita Verma", loginId: row.phone, password: null });
     const links = await db.select().from(guardians).innerJoin(users, eq(users.id, guardians.userId)).where(eq(users.phone, row.phone!));
     expect(links).toHaveLength(2);
   });
 
+  it.concurrent("asks before a child joins the account of someone with another name", async ({ expect }) => {
+    const a = await smallAcademy(db);
+    const first = form(a, { parentName: "Rekha Bhosale" });
+    await admitStudent(db, a.counsellor, first, today);
+    const [rekha] = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.loginId, first.parentPhone));
+
+    const child = form(a, { name: "Om Kale", parentName: "Meena Kale", parentPhone: first.parentPhone });
+    const question = { message: "This number belongs to Rekha Bhosale. Tick the box if this is the same person, or correct the number.", field: "parentPhone", person: rekha };
+    await expect(admitStudent(db, a.counsellor, child, today)).rejects.toMatchObject(question);
+    // A tick given for one person says nothing about another.
+    await expect(admitStudent(db, a.counsellor, { ...child, sameParent: rekha.id + 1 }, today)).rejects.toMatchObject(question);
+    expect(await db.select().from(students).where(eq(students.branchId, a.branch.id))).toHaveLength(1);
+
+    const made = await admitStudent(db, a.counsellor, { ...child, sameParent: rekha.id }, today);
+    expect(made.parent).toEqual({ name: "Rekha Bhosale", loginId: first.parentPhone, password: null });
+    const given = await db.select({ by: consents.givenBy }).from(consents).where(eq(consents.studentId, made.studentId));
+    expect(given).toEqual([{ by: "Rekha Bhosale" }, { by: "Rekha Bhosale" }]);
+  });
+
+  it.concurrent("doesn't ask when only capitals or spaces differ, and keeps the name as the account has it", async ({ expect }) => {
+    const a = await smallAcademy(db);
+    const first = form(a, { parentName: "Rekha Bhosale" });
+    await admitStudent(db, a.counsellor, first, today);
+    const made = await admitStudent(db, a.counsellor, { ...first, name: "Om", parentName: " REKHA  bhosale " }, today);
+    expect(made.parent.name).toBe("Rekha Bhosale");
+  });
+
+  const ask = (a: Academy, input: Admission) => createEnquiry(db, a.counsellor, {
+    branchId: a.branch.id, studentName: input.name, parentName: input.parentName, phone: input.parentPhone, classLevel: "Class 10", courseId: null, source: "phone", referredBy: "", message: "",
+  }, today);
+
   it.concurrent("moves the enquiry to joined and links it", async ({ expect }) => {
     const a = await smallAcademy(db);
     const input = form(a);
-    const { id } = await createEnquiry(db, a.counsellor, { branchId: a.branch.id, studentName: input.name, parentName: input.parentName, phone: input.parentPhone, classLevel: "Class 10", courseId: null, source: "phone", referredBy: "", message: "" }, today);
+    const { id } = await ask(a, input);
     const result = await admitStudent(db, a.counsellor, { ...input, enquiryId: id }, today);
     expect(await getEnquiry(db, a.counsellor, id)).toMatchObject({ status: "joined", studentId: result.studentId, nextCallOn: null });
     await expect(admitStudent(db, a.counsellor, { ...input, name: "Another", enquiryId: id }, today)).rejects.toThrow("This enquiry has already joined.");
+  });
+
+  it.concurrent("doesn't use an enquiry whose details were removed", async ({ expect }) => {
+    const a = await smallAcademy(db);
+    const input = form(a);
+    const { id } = await ask(a, input);
+    await logCall(db, a.counsellor, id, { note: "", status: "lost", lostReason: "Too far", nextCallOn: null, demoOn: null }, today);
+    await eraseEnquiry(db, a.owner, id);
+    await expect(admitStudent(db, a.counsellor, { ...input, enquiryId: id }, today)).rejects.toThrow("This family's details were removed.");
+    expect(await getEnquiry(db, a.counsellor, id)).toMatchObject({ status: "lost", studentId: null });
   });
 
   it.concurrent("stops the same child being admitted twice, and leaves nothing half done", async ({ expect }) => {

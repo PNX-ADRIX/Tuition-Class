@@ -9,13 +9,15 @@ import { monthlyInstalments } from "@/features/fees/ledger";
 import { getSettings, type Settings } from "@/features/settings/service";
 import { oneTimeLogin, readPhone } from "@/lib/auth/accounts";
 import { addMonths } from "@/lib/dates";
-import { NotFoundError, UserError } from "@/lib/errors";
+import { KnownPersonError, NotFoundError, UserError } from "@/lib/errors";
 import { can, requireBranch, requirePermission, type Actor } from "@/lib/permissions";
 
 export type Admission = {
   enquiryId: number | null;
   name: string; classLevel: string; school: string; dateOfBirth: string | null; phone: string; address: string;
   parentName: string; parentPhone: string; relation: string;
+  /** The account the office says is this same parent, under another name. */
+  sameParent?: number | null;
   dataConsent: boolean; whatsappConsent: boolean; documents: DocumentKind[];
 } & Joining;
 
@@ -28,22 +30,42 @@ export type Joining = {
 };
 
 export const tidyName = (name: string) => name.trim().replace(/\s+/g, " ");
+export const sameName = (one: string, other: string) => tidyName(one).toLowerCase() === tidyName(other).toLowerCase();
+
+/** Nobody joins the account of someone with another name because of one wrong digit. The tick holds only for the person it was given for. */
+export function checkSamePerson(account: { id: number; name: string }, name: string, sameParent: number | null | undefined, field: string) {
+  if (!sameName(account.name, name) && sameParent !== account.id) throw new KnownPersonError(account, field);
+}
+
+export const BORN_LATER = "The date of birth can't be in the future.";
+export function checkBirth(dateOfBirth: string | null, today: string) {
+  if (dateOfBirth && dateOfBirth > today) throw new UserError(BORN_LATER, "dateOfBirth");
+}
+
+type Fit = { id: number; courseId: number; branchId: number; seats: number; taken: number };
+
+/** The batch an enquiry can only mean. With two or more the office has to pick, so none is suggested. */
+export function fittingBatch(asked: { courseId: number | null; branchId: number }, batches: Fit[]): number | undefined {
+  const fitting = batches.filter((batch) => batch.courseId === asked.courseId && batch.branchId === asked.branchId && batch.taken < batch.seats);
+  return fitting.length === 1 ? fitting[0].id : undefined;
+}
 
 /** Everything an admission needs, saved together or not at all. */
 export async function admitStudent(db: Db, actor: Actor, input: Admission, today: string) {
   requirePermission(actor, "admissions");
-  const ready = await prepareAdmission(actor, input, await getSettings(db));
+  const ready = await prepareAdmission(actor, input, await getSettings(db), today);
   return db.transaction((tx) => saveAdmission(tx, actor, ready, today));
 }
 
 /** The checks that need no database, and the slow password hashing. Do this before the transaction. */
-export async function prepareAdmission(actor: Actor, input: Admission, academy: Settings) {
+export async function prepareAdmission(actor: Actor, input: Admission, academy: Settings, today: string) {
   if (!input.dataConsent) throw new UserError("The parent has to agree before you can keep this record.", "dataConsent");
   const parentPhone = readPhone(input.parentPhone, "parentPhone");
   const phone = input.phone.trim() ? readPhone(input.phone) : null;
   const name = tidyName(input.name);
   const parentName = tidyName(input.parentName);
   checkDiscount(actor, input);
+  checkBirth(input.dateOfBirth, today);
   checkAge(academy.minimumAge, input.dateOfBirth, input.joinedOn);
   const [parentLogin, studentLogin] = await Promise.all([oneTimeLogin(), oneTimeLogin()]);
   return { input, academy, parentPhone, phone, name, parentName, parentLogin, studentLogin };
@@ -54,16 +76,17 @@ export async function saveAdmission(tx: Db, actor: Actor, ready: Awaited<ReturnT
   const batch = await lockBatch(tx, actor, input.batchId);
   await checkSeat(tx, batch, today > input.joinedOn ? today : input.joinedOn);
   await checkNotAdmitted(tx, name, parentPhone);
+  const [known] = await tx.select({ id: users.id, name: users.name }).from(users).where(eq(users.loginId, parentPhone));
+  if (known) checkSamePerson(known, parentName, input.sameParent, "parentPhone");
   if (input.enquiryId !== null) await checkEnquiry(tx, actor, input.enquiryId);
 
   const year = today.slice(0, 4);
   const serial = await nextNumber(tx, `admission:${year}`);
   const admissionNo = `${academy.code}-${year}-${String(serial).padStart(4, "0")}`;
 
-  const [known] = await tx.select({ id: users.id }).from(users).where(eq(users.loginId, parentPhone));
-  const parentId = known?.id ?? (await tx.insert(users)
+  const parent = known ?? (await tx.insert(users)
     .values({ role: "parent", name: parentName, loginId: parentPhone, phone: parentPhone, passwordHash: parentLogin.passwordHash })
-    .returning({ id: users.id }))[0].id;
+    .returning({ id: users.id, name: users.name }))[0];
   const [login] = await tx.insert(users)
     .values({ role: "student", name, loginId: admissionNo, passwordHash: studentLogin.passwordHash })
     .returning({ id: users.id });
@@ -74,9 +97,9 @@ export async function saveAdmission(tx: Db, actor: Actor, ready: Awaited<ReturnT
   }).returning({ id: students.id });
   const studentId = student.id;
 
-  await tx.insert(guardians).values({ studentId, userId: parentId, relation: input.relation });
+  await tx.insert(guardians).values({ studentId, userId: parent.id, relation: input.relation });
   await tx.insert(consents).values((input.whatsappConsent ? ["data", "whatsapp"] as const : ["data"] as const)
-    .map((kind) => ({ studentId, kind, givenBy: parentName, givenOn: today, recordedBy: actor.id })));
+    .map((kind) => ({ studentId, kind, givenBy: parent.name, givenOn: today, recordedBy: actor.id })));
   if (input.documents.length) {
     await tx.insert(documents).values(input.documents.map((kind) => ({ studentId, kind, receivedOn: today })));
   }
@@ -90,7 +113,7 @@ export async function saveAdmission(tx: Db, actor: Actor, ready: Awaited<ReturnT
 
   return {
     studentId, admissionNo,
-    parent: { loginId: parentPhone, password: known ? null : parentLogin.password },
+    parent: { name: parent.name, loginId: parentPhone, password: known ? null : parentLogin.password },
     student: { password: studentLogin.password },
   };
 }
@@ -152,4 +175,10 @@ async function checkEnquiry(tx: Db, actor: Actor, id: number) {
   if (!enquiry) throw new NotFoundError();
   requireBranch(actor, enquiry.branchId);
   if (enquiry.status === "joined") throw new UserError("This enquiry has already joined.");
+  requireDetails(enquiry);
+}
+
+/** Every enquiry comes with a number, so one without has had its details removed. Nothing more is done with it. */
+export function requireDetails(enquiry: { phone: string }) {
+  if (!enquiry.phone) throw new UserError("This family's details were removed.");
 }

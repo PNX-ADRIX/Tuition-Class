@@ -4,7 +4,7 @@ import { enrolments, guardians, students, users } from "@/db/schema";
 import { openBatches } from "@/features/batches/service";
 import { recordChange } from "@/features/changes";
 import { getSettings } from "@/features/settings/service";
-import { prepareAdmission, saveAdmission, tidyName, type Admission } from "@/features/students/admission";
+import { BORN_LATER, prepareAdmission, sameName, saveAdmission, tidyName, type Admission } from "@/features/students/admission";
 import { isDate } from "@/lib/dates";
 import { UserError } from "@/lib/errors";
 import { makeSheet, type Cell, type Sheet } from "@/lib/excel";
@@ -64,9 +64,11 @@ export async function checkStudentSheet(db: Db, actor: Actor, sheet: Cell[][], t
 
   const batches = await openBatches(db, actor, today);
   const taken = await seatsTaken(db, batches.map((batch) => batch.id));
-  const rows = filled.map(({ line, cells }) => readRow(line, (key) => cells[position.get(key) ?? -1], batches));
+  const rows = filled.map(({ line, cells }) => readRow(line, (key) => cells[position.get(key) ?? -1], batches, today));
 
-  const known = await currentStudents(db, rows.map((row) => row.parentPhone));
+  const phones = rows.map((row) => row.parentPhone);
+  const known = await currentStudents(db, phones);
+  const accounts = await accountNames(db, phones);
   const seen = new Map<string, number>();
   for (const row of rows) {
     const who = `${row.parentPhone}|${row.name.toLowerCase()}`;
@@ -74,7 +76,11 @@ export async function checkStudentSheet(db: Db, actor: Actor, sheet: Cell[][], t
     const earlier = seen.get(who);
     if (admissionNo) row.problems.push(`Already admitted (${admissionNo}).`);
     else if (row.name && row.parentPhone && earlier) row.problems.push(`Same student as row ${earlier}.`);
-    else seen.set(who, row.line);
+    else {
+      seen.set(who, row.line);
+      const other = otherParent(row, rows, accounts);
+      if (other) row.problems.push(other);
+    }
     if (row.admission && !row.problems.length) {
       const batch = batches.find((item) => item.id === row.admission!.batchId)!;
       const used = taken.get(batch.id) ?? 0;
@@ -86,9 +92,19 @@ export async function checkStudentSheet(db: Db, actor: Actor, sheet: Cell[][], t
   return { rows, ready: rows.every((row) => !row.problems.length) };
 }
 
+/** One mobile number is one account, so it can't be used for two parents with different names. */
+function otherParent(row: ImportRow, rows: ImportRow[], accounts: Map<string, string>) {
+  if (!row.parentPhone || !row.parentName) return null;
+  const account = accounts.get(row.parentPhone);
+  const first = rows.find((item) => item.parentPhone === row.parentPhone && item.parentName)!;
+  const name = account ?? first.parentName;
+  if (sameName(name, row.parentName)) return null;
+  return `${account ? "This number belongs to" : `Row ${first.line} has this number for`} ${name}, not ${row.parentName}. Correct the number or the name.`;
+}
+
 type OpenBatch = Awaited<ReturnType<typeof openBatches>>[number];
 
-function readRow(line: number, cell: (key: Key) => Cell | undefined, batches: OpenBatch[]): ImportRow {
+function readRow(line: number, cell: (key: Key) => Cell | undefined, batches: OpenBatch[], today: string): ImportRow {
   const problems: string[] = [];
   const header = (key: Key) => IMPORT_COLUMNS.find((column) => column.key === key)!.header;
   const value = (key: Key) => text(cell(key));
@@ -128,10 +144,12 @@ function readRow(line: number, cell: (key: Key) => Cell | undefined, batches: Op
   const instalments = value("instalments") ? Number(value("instalments")) : 1;
   if (!Number.isInteger(instalments) || instalments < 1 || instalments > MAX_INSTALMENTS) problems.push(`Instalments should be from 1 to ${MAX_INSTALMENTS}.`);
   const classLevel = value("classLevel");
+  const dateOfBirth = date("dateOfBirth");
+  if (dateOfBirth && dateOfBirth > today) problems.push(BORN_LATER);
 
   const admission: Admission = {
     enquiryId: null, name: value("name"), classLevel: /^\d{1,2}$/.test(classLevel) ? `Class ${classLevel}` : classLevel, school: value("school"),
-    dateOfBirth: date("dateOfBirth"), phone: phone("phone"), address: value("address"),
+    dateOfBirth, phone: phone("phone"), address: value("address"),
     parentName: value("parentName"), parentPhone, relation: value("relation") || "Parent",
     dataConsent: true, whatsappConsent: /^(y|yes|haan|true|1)$/i.test(value("whatsapp")), documents: [],
     batchId: batch?.id ?? 0, joinedOn, discountPaise, discountReason: discountPaise ? "From the old records" : "",
@@ -165,20 +183,25 @@ async function currentStudents(db: Db, phones: string[]) {
   return new Map(rows.map((row) => [`${row.phone}|${row.name.toLowerCase()}`, row.admissionNo]));
 }
 
+async function accountNames(db: Db, phones: string[]) {
+  const rows = await db.select({ phone: users.loginId, name: users.name }).from(users).where(inArray(users.loginId, phones));
+  return new Map(rows.map((row) => [row.phone, row.name]));
+}
+
 /** Saves the whole sheet, or nothing. The one-time passwords come back once and are stored nowhere. */
 export async function importStudents(db: Db, actor: Actor, sheet: Cell[][], confirm: { agreed: boolean }, today: string) {
   const { rows, ready } = await checkStudentSheet(db, actor, sheet, today);
   if (!ready) throw new UserError("Fix the marked rows first. Nothing was saved.");
   if (!confirm.agreed) throw new UserError("Confirm that the parents agreed first.", "agreed");
   const academy = await getSettings(db);
-  const prepared = await Promise.all(rows.map((row) => prepareAdmission(actor, row.admission!, academy).catch((error) => { throw atRow(row, error); })));
+  const prepared = await Promise.all(rows.map((row) => prepareAdmission(actor, row.admission!, academy, today).catch((error) => { throw atRow(row, error); })));
   return db.transaction(async (tx) => {
     const logins = [];
     for (const [i, row] of rows.entries()) {
       const saved = await saveAdmission(tx, actor, prepared[i], today).catch((error) => { throw atRow(row, error); });
       logins.push({
         name: row.name, admissionNo: saved.admissionNo, studentPassword: saved.student.password,
-        parentName: row.parentName, parentLogin: saved.parent.loginId, parentPassword: saved.parent.password,
+        parentName: saved.parent.name, parentLogin: saved.parent.loginId, parentPassword: saved.parent.password,
       });
     }
     await recordChange(tx, actor, "imported students", "import", rows.length);

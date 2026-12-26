@@ -30,6 +30,8 @@ export default async function ChildHome({ params }: PageProps<"/home/[child]">) 
   const next = classes.find((day) => day.status !== "cancelled" && (day.date > today || day.startTime > time));
   const pay = payNext(plans.flatMap((plan) => openLines(plan.ledger, plan.checkingPaise)), today);
   const checking = plans.reduce((total, plan) => total + plan.checkingPaise, 0);
+  const back = plans.reduce((total, plan) => total + plan.ledger.refundDuePaise, 0);
+  const settled = back > 0 ? `${formatRupees(back)} to come back to you` : plans.length ? "All paid" : "None";
   const [last] = results;
   const [test] = tests;
 
@@ -39,7 +41,7 @@ export default async function ChildHome({ params }: PageProps<"/home/[child]">) 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
         <div className="col-span-2 grid lg:col-span-1">
           <Figure
-            href={`${base}/fees`} label={pay ? "Fees to pay" : "Fees"} value={pay ? formatRupees(pay.amountPaise) : plans.length ? "All paid" : "None"} tone={pay && pay.dueOn < today ? "bad" : undefined}
+            href={`${base}/fees`} label={pay ? "Fees to pay" : "Fees"} value={pay ? formatRupees(pay.amountPaise) : settled} tone={pay && pay.dueOn < today ? "bad" : undefined}
             note={[pay && (pay.dueOn < today ? `Late since ${formatDate(pay.dueOn)}` : pay.dueOn === today ? "Due today" : `Due on ${formatDate(pay.dueOn)}`), checking > 0 && `${formatRupees(checking)} being checked`].filter(Boolean).join(", ") || undefined}
           />
         </div>

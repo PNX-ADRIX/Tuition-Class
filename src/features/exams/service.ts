@@ -161,7 +161,7 @@ export async function deleteExam(db: Db, actor: Actor, id: number) {
 
 /** One child's published marks with the class average. No ranks, and no other child's marks. */
 export async function resultsFor(db: Db, actor: Actor, studentId: number) {
-  await requireStaffOrFamily(db, actor, "students.view", studentId);
+  await requireStaffOrFamily(db, actor, "tests", studentId);
   const rows = await db.select({
     examId: exams.id, examName: exams.name, heldOn: exams.heldOn, maxMarks: exams.maxMarks, subjectName: subjects.name,
     score: marks.score, remark: marks.remark,
@@ -179,7 +179,7 @@ export async function resultsFor(db: Db, actor: Actor, studentId: number) {
 }
 
 export async function upcomingExams(db: Db, actor: Actor, studentId: number, today: string) {
-  await requireStaffOrFamily(db, actor, "students.view", studentId);
+  await requireStaffOrFamily(db, actor, "tests", studentId);
   return db.select({ id: exams.id, name: exams.name, heldOn: exams.heldOn, maxMarks: exams.maxMarks, subjectName: subjects.name })
     .from(exams).innerJoin(subjects, eq(subjects.id, exams.subjectId))
     .innerJoin(enrolments, and(eq(enrolments.batchId, exams.batchId), eq(enrolments.studentId, studentId), isNull(enrolments.leftOn)))

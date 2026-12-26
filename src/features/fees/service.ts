@@ -16,6 +16,7 @@ import { NotFoundError, UserError } from "@/lib/errors";
 import { CHARGE_NAMES } from "@/lib/labels";
 import { formatRupees } from "@/lib/money";
 import { requireBranch, requirePermission, type Actor } from "@/lib/permissions";
+import { phoneDigits } from "@/lib/phone";
 import { buildLedger, gstInside, lowerInstalments, remindersDue, type Ledger, type LedgerLine } from "./ledger";
 import { upiReference } from "./upi";
 
@@ -74,7 +75,7 @@ type PlanFilter = { search?: string; branchId?: number };
 /** Every fee plan this person may see, with what is still owed either way. */
 export async function planBalances(db: Db, actor: Actor, filter: PlanFilter, today: string) {
   requirePermission(actor, "fees.view");
-  const digits = filter.search?.replace(/\D/g, "") ?? "";
+  const digits = phoneDigits(filter.search ?? "");
   const search = filter.search?.trim()
     ? or(contains(students.name, filter.search), contains(students.admissionNo, filter.search), contains(users.name, filter.search), digits.length >= 3 ? contains(users.phone, digits) : undefined)
     : undefined;

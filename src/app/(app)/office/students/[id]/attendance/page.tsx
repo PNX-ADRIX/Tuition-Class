@@ -10,7 +10,7 @@ import { DateFilter } from "@/ui/search";
 export const metadata: Metadata = { title: "Attendance" };
 
 export default async function StudentAttendancePage({ params, searchParams }: PageProps<"/office/students/[id]/attendance">) {
-  const { db, actor, today } = await staffPage("students.view");
+  const { db, actor, today } = await staffPage("attendance.mark");
   const student = await orNotFound(getStudent(db, actor, idFrom((await params).id)));
   const asked = one((await searchParams).month);
   const month = isDate(`${asked}-01`) ? asked : today.slice(0, 7);

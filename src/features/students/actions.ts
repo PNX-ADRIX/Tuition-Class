@@ -21,7 +21,7 @@ const joining = {
 const one = { studentId: id(), userId: id() };
 
 export const admit = action({
-  ...details, ...joining, enquiryId: maybeId, parentName: parent.name, parentPhone: parent.phone, relation: parent.relation,
+  ...details, ...joining, enquiryId: maybeId, parentName: parent.name, parentPhone: parent.phone, relation: parent.relation, sameParent: maybeId,
   dataConsent: tick, whatsappConsent: tick, documents: choices(DOCUMENT_KINDS),
 }, async (input, { db, actor, today }) => {
   const made = await admitStudent(db, actor, input, today);
@@ -29,22 +29,22 @@ export const admit = action({
     done: "",
     data: {
       studentId: made.studentId, admissionNo: made.admissionNo, student: input.name, studentPassword: made.student.password,
-      parent: input.parentName, phone: made.parent.loginId, parentPassword: made.parent.password, whatsapp: input.whatsappConsent,
+      parent: made.parent.name, phone: made.parent.loginId, parentPassword: made.parent.password, whatsapp: input.whatsappConsent,
     },
   };
 });
 
-export const editStudent = action({ ...details, studentId: id() }, async ({ studentId, ...input }, { db, actor }) => {
-  await updateStudent(db, actor, studentId, input);
+export const editStudent = action({ ...details, studentId: id() }, async ({ studentId, ...input }, { db, actor, today }) => {
+  await updateStudent(db, actor, studentId, input, today);
 });
 
 export const editParent = action({ ...one, ...parent }, async (input, { db, actor }) => {
   await updateGuardian(db, actor, input);
 });
 
-export const addParent = action({ studentId: id(), ...parent }, async (input, { db, actor }) => {
+export const addParent = action({ studentId: id(), ...parent, sameParent: maybeId }, async (input, { db, actor }) => {
   const made = await addGuardian(db, actor, input);
-  return { done: "Parent added.", data: { name: input.name, loginId: made.loginId, password: made.password } };
+  return { done: "Parent added.", data: { name: made.name, loginId: made.loginId, password: made.password } };
 });
 
 export const makeMain = action(one, async (input, { db, actor }) => {

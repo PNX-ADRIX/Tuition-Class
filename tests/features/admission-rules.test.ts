@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, it } from "vitest";
 import type { Db } from "@/db/client";
 import { batches, consents, enquiries, feePlans, instalments, settings, students } from "@/db/schema";
-import { admitStudent, type Admission } from "@/features/students/admission";
+import { admitStudent, fittingBatch, type Admission } from "@/features/students/admission";
 import { addBatch, smallAcademy } from "../helpers/academy";
 import { form, today } from "../helpers/admission";
 import { testDb } from "../helpers/db";
@@ -40,6 +40,7 @@ describe("what an admission checks", () => {
     const tryWith = (values: Partial<Admission>) => admitStudent(db, a.counsellor, form(a, values), today);
     await expect(tryWith({ dataConsent: false })).rejects.toThrow("The parent has to agree before you can keep this record.");
     await expect(tryWith({ parentPhone: "123" })).rejects.toThrow("Write a 10-digit mobile number.");
+    await expect(tryWith({ dateOfBirth: "2026-12-26" })).rejects.toMatchObject({ message: "The date of birth can't be in the future.", field: "dateOfBirth" });
     await expect(tryWith({ batchId: elsewhere.id })).rejects.toThrow("Not found");
     await expect(tryWith({ batchId: ended.id })).rejects.toThrow("This batch has ended.");
     await expect(admitStudent(db, a.accountant, form(a), today)).rejects.toThrow("You don't have access to this.");
@@ -49,6 +50,18 @@ describe("what an admission checks", () => {
     const a = await smallAcademy(db);
     const { studentId } = await admitStudent(db, a.counsellor, form(a, { whatsappConsent: false }), today);
     expect(await db.select().from(consents).where(and(eq(consents.studentId, studentId), eq(consents.kind, "whatsapp")))).toHaveLength(0);
+  });
+});
+
+describe("the batch picked in advance for an enquiry", () => {
+  const asked = { courseId: 7, branchId: 2 };
+  const batch = { id: 1, courseId: 7, branchId: 2, seats: 20, taken: 19 };
+  it("is the only one of its course and branch with a free seat", ({ expect }) => {
+    expect(fittingBatch(asked, [batch, { ...batch, id: 2, branchId: 3 }, { ...batch, id: 3, courseId: 8 }, { ...batch, id: 4, taken: 20 }])).toBe(1);
+  });
+  it("is left to the office when two would fit, or when no course was asked about", ({ expect }) => {
+    expect(fittingBatch(asked, [batch, { ...batch, id: 2 }])).toBeUndefined();
+    expect(fittingBatch({ ...asked, courseId: null }, [batch])).toBeUndefined();
   });
 });
 

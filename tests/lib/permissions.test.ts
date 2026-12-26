@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { studentTabs } from "@/features/students/access";
 import { can, inBranch, requireBranch, requirePermission, type Actor } from "@/lib/permissions";
 
 const person = (role: Actor["role"], branchId: number | null = 1): Actor => ({ id: 1, role, name: "Test", branchId });
@@ -19,6 +20,14 @@ describe("what each role may do", () => {
       expect(can(person(role), "setup")).toBe(false);
     }
     expect(can(person("owner"), "setup")).toBe(true);
+  });
+  it("shows a student's attendance and marks to those who write them, and the fees to those who handle them", () => {
+    const tabs = (role: Actor["role"]) => studentTabs(person(role));
+    for (const role of ["owner", "manager"] as const) expect(tabs(role)).toEqual(["details", "attendance", "marks", "fees"]);
+    expect(tabs("teacher")).toEqual(["details", "attendance", "marks"]);
+    expect(tabs("accountant")).toEqual(["details", "fees"]);
+    expect(tabs("counsellor")).toEqual(["details"]);
+    expect(tabs("parent")).toEqual([]);
   });
   it("gives families nothing in the office", () => {
     for (const role of ["parent", "student"] as const) {

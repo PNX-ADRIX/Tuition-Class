@@ -13,6 +13,12 @@ type Props = {
   className?: string;
 };
 
+/** What gets filled in first. For a few choices that's the chosen one. */
+function firstField(popup: HTMLElement) {
+  const field = popup.querySelector<HTMLInputElement>("input:enabled:not([type=hidden]), select:enabled, textarea:enabled");
+  return field?.type === "radio" ? popup.querySelector<HTMLInputElement>(`input[name="${field.name}"]:checked`) ?? field : field;
+}
+
 /** A button that opens its content in a dialog. The content starts fresh each time. */
 export function Popup({ label, title, children, look = "plain", size, className }: Props) {
   const [open, setOpen] = useState(false);
@@ -21,7 +27,13 @@ export function Popup({ label, title, children, look = "plain", size, className 
   const close = () => dialog.current?.close();
 
   useEffect(() => {
-    if (open) dialog.current?.showModal();
+    const popup = dialog.current;
+    if (!open || !popup) return;
+    // Gives the focus to the popup itself instead of its close button.
+    popup.autofocus = true;
+    popup.showModal();
+    // Not on a touch screen, where the keyboard would come up and cover the popup.
+    if (window.matchMedia("(pointer: fine)").matches) firstField(popup)?.focus();
   }, [open]);
 
   return (
@@ -31,7 +43,7 @@ export function Popup({ label, title, children, look = "plain", size, className 
         <dialog
           ref={dialog} aria-labelledby={titleId} onClose={() => setOpen(false)}
           onClick={(event) => { if (event.target === event.currentTarget) close(); }}
-          className="popup m-auto w-full max-w-lg bg-sheet p-0 text-ink max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:max-w-none"
+          className="popup m-auto w-full max-w-lg bg-sheet p-0 text-ink outline-none max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:max-w-none"
         >
           <div className="p-5 text-left font-normal whitespace-normal sm:p-6">
             <div className="mb-5 flex items-start justify-between gap-4">

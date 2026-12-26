@@ -16,7 +16,7 @@ export type Admitted = {
 };
 
 /** One-time passwords are shown here and nowhere else. */
-export function NewLogins({ made, academy, onAgain }: { made: Admitted; academy: Academy; onAgain: () => void }) {
+export function NewLogins({ made, academy, takesFees, onAgain }: { made: Admitted; academy: Academy; takesFees: boolean; onAgain: () => void }) {
   const text = loginText(academy, { ...made, site: typeof window === "undefined" ? "" : window.location.origin });
   return (
     <section className="max-w-2xl rounded-panel border border-line bg-sheet p-5 sm:p-7">
@@ -32,7 +32,7 @@ export function NewLogins({ made, academy, onAgain }: { made: Admitted; academy:
         <Button look="plain" onClick={() => window.print()}><Printer size={18} weight="bold" aria-hidden />Print</Button>
       </div>
       <div className="no-print mt-6 flex flex-wrap gap-2.5 border-t border-line pt-5">
-        <LinkButton href={`/office/students/${made.studentId}/fees`} look="plain">Take the first payment</LinkButton>
+        {takesFees && <LinkButton href={`/office/students/${made.studentId}/fees`} look="plain">Take the first payment</LinkButton>}
         <LinkButton href={`/office/students/${made.studentId}`} look="plain">Open {made.student}</LinkButton>
         <Button look="quiet" onClick={onAgain}>Admit another student</Button>
       </div>

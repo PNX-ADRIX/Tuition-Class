@@ -43,9 +43,11 @@ describe("reading a sheet of students", () => {
   it("reads dates typed as text or stored as Excel dates, and marks the ones it can't be sure of", async () => {
     const result = await check(sheet([
       row("One", ["05/11/2010"]), row("Two", [new Date("2010-11-05T00:00:00Z")]), row("Three", ["2010-11-05"]), row("Four", ["11/25/2010"]), row("Five", ["Nov 2010"]),
+      row("Six", ["26/12/2026"]),
     ], ["Date of birth"]));
-    expect(result.rows.map((r) => r.admission?.dateOfBirth)).toEqual(["2010-11-05", "2010-11-05", "2010-11-05", undefined, undefined]);
+    expect(result.rows.map((r) => r.admission?.dateOfBirth)).toEqual(["2010-11-05", "2010-11-05", "2010-11-05", undefined, undefined, undefined]);
     expect(result.rows[3].problems).toEqual(["Date of birth should look like 25/12/2010."]);
+    expect(result.rows[5].problems).toEqual(["The date of birth can't be in the future."]);
     expect(result.ready).toBe(false);
   });
   it("marks a student who is in the sheet twice, or already here", async () => {
@@ -53,6 +55,18 @@ describe("reading a sheet of students", () => {
     expect(await problems(sheet([twice, [...twice]]))).toEqual([[], ["Same student as row 2."]]);
     const here = await addStudent(db, a, { name: "Rohan" });
     expect(await problems(sheet([["ROHAN", "10", a.batch.name, "Parent", here.parentPhone]]))).toEqual([[`Already admitted (${here.student.admissionNo}).`]]);
+  });
+  it("marks a number that belongs to a parent with another name, here or in another row", async () => {
+    const here = await addStudent(db, a, { name: "Rohan", parentName: "Rekha Bhosale" });
+    const line = (name: string, parentName: string, number: Cell) => [name, "10", a.batch.name, parentName, number];
+    const shared = ++phone;
+    expect(await problems(sheet([
+      line("Om", "Sunita Verma", here.parentPhone), line("Isha", "rekha  BHOSALE", here.parentPhone),
+      line("Asha", "Sunita Verma", shared), line("Aarav", "SUNITA verma", shared), line("Dev", "Meena Kale", shared), line("Kia", "", shared),
+    ]))).toEqual([
+      ["This number belongs to Rekha Bhosale, not Sunita Verma. Correct the number or the name."], [],
+      [], [], ["Row 4 has this number for Sunita Verma, not Meena Kale. Correct the number or the name."], ["Parent name is empty."],
+    ]);
   });
   it("marks a wrong batch, a wrong number and missing words", async () => {
     expect(await problems(sheet([
