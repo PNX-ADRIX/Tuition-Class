@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql
 import type { Db } from "@/db/client";
 import { contains, ownBranch } from "@/db/filters";
 import {
-  batches, branches, claims, consents, courses, documents, enquiries, enquiryNotes, enrolments, feePlans, guardians, instalments,
+  batches, branches, changes, claims, consents, courses, documents, enquiries, enquiryNotes, enrolments, feePlans, guardians, instalments,
   marks, messages, questions, refunds, sessions, students, users, type ConsentKind, type DocumentKind,
 } from "@/db/schema";
 import { ownStudents } from "@/features/batches/access";
@@ -361,6 +361,8 @@ export async function eraseStudent(db: Db, actor: Actor, studentId: number, toda
     const asked = await tx.update(enquiries).set({ studentName: "Removed", parentName: "", phone: "", message: "", referredBy: "" })
       .where(eq(enquiries.studentId, studentId)).returning({ id: enquiries.id });
     if (asked.length) await tx.delete(enquiryNotes).where(inArray(enquiryNotes.enquiryId, asked.map((row) => row.id)));
+    // Why they left is in the history too, in words that can name the family.
+    await tx.update(changes).set({ detail: sql`${changes.detail} - 'reason'` }).where(and(eq(changes.entity, "student"), eq(changes.entityId, studentId)));
     await recordChange(tx, actor, "removed personal details", "student", studentId);
   });
 }
