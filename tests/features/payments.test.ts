@@ -2,8 +2,9 @@ import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { messages, payments, settings } from "@/db/schema";
-import { cancelPayment, getReceipt, planLedger, recordPayment } from "@/features/fees/service";
+import { cancelPayment, getReceipt, payRefund, planLedger, recordPayment, studentFees } from "@/features/fees/service";
 import { listMessages } from "@/features/messages/service";
+import { markLeft } from "@/features/students/service";
 import { addStudent, smallAcademy, type Academy } from "../helpers/academy";
 import { testDb } from "../helpers/db";
 import { addBranch, addPerson } from "../helpers/people";
@@ -47,11 +48,24 @@ describe("taking a payment", () => {
     await expect(recordPayment(db, a.accountant, cash(0), today)).rejects.toThrow("Write an amount above ₹0.");
     await expect(recordPayment(db, a.accountant, cash(100, { receivedOn: "2026-12-26" }), today)).rejects.toThrow("The payment date can't be in the future.");
   });
+  it("refuses a date more than 90 days ago, which is nearly always a mistyped year", async () => {
+    await expect(recordPayment(db, a.accountant, cash(100, { receivedOn: "2025-12-25" }), today)).rejects.toMatchObject({ message: "This date is more than 90 days ago. Check the year.", field: "receivedOn" });
+    await expect(recordPayment(db, a.accountant, cash(100, { receivedOn: "2026-09-25" }), today)).rejects.toThrow("This date is more than 90 days ago.");
+    await expect(recordPayment(db, a.accountant, cash(100, { receivedOn: "2026-09-26" }), today)).resolves.toBeTruthy();
+  });
   it("needs a reference for anything but cash, and won't use one UPI reference twice", async () => {
     await expect(recordPayment(db, a.accountant, cash(100, { method: "cheque" }), today)).rejects.toThrow("Write the cheque number.");
     const upi = cash(100, { method: "upi", reference: `4${s.plan.id}00000000001`.slice(0, 12) });
     const { receiptNo } = await recordPayment(db, a.accountant, upi, today);
     await expect(recordPayment(db, a.accountant, upi, today)).rejects.toThrow(`This UPI payment is already on receipt ${receiptNo}.`);
+  });
+  it("knows a UPI reference again when it's typed in groups, and keeps other references as they are", async () => {
+    const number = `5${String(s.plan.id).padStart(11, "0")}`;
+    const first = await recordPayment(db, a.accountant, cash(100, { method: "upi", reference: ` ${number.slice(0, 4)} ${number.slice(4, 8)}  ${number.slice(8)} ` }), today);
+    await expect(recordPayment(db, a.accountant, cash(100, { method: "upi", reference: number }), today)).rejects.toThrow(`This UPI payment is already on receipt ${first.receiptNo}.`);
+    expect((await getReceipt(db, a.accountant, first.id)).reference).toBe(number);
+    const cheque = await recordPayment(db, a.accountant, cash(100, { method: "cheque", reference: " SBI 004512 " }), today);
+    expect((await getReceipt(db, a.accountant, cheque.id)).reference).toBe("SBI 004512");
   });
   it("writes the parent a WhatsApp message with the new balance", async () => {
     const { receiptNo } = await recordPayment(db, a.accountant, cash(6000), today);
@@ -90,5 +104,15 @@ describe("cancelling a receipt", () => {
     await expect(cancelPayment(db, a.manager, paid.id, "  ", today)).rejects.toThrow("Write why this receipt is cancelled.");
     await cancelPayment(db, a.manager, paid.id, "Typed twice", today);
     await expect(cancelPayment(db, a.manager, paid.id, "Again", today)).rejects.toThrow("This receipt is already cancelled.");
+  });
+});
+
+describe("paying money back", () => {
+  it("keeps its UPI reference without spaces too", async () => {
+    await recordPayment(db, a.accountant, cash(24000), today);
+    await markLeft(db, a.manager, { studentId: s.student.id, leftOn: today, reason: "Moved" }, today);
+    const refunds = async () => (await studentFees(db, a.manager, s.student.id, today))[0].refunds;
+    await payRefund(db, a.manager, (await refunds())[0].id, { method: "upi", reference: "7777 8888 9999" }, today);
+    expect(await refunds()).toMatchObject([{ paidOn: today, method: "upi", reference: "777788889999" }]);
   });
 });

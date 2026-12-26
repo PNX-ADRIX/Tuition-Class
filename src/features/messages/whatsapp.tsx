@@ -19,11 +19,12 @@ export function WhatsAppButton({ phone, text, off, children, look = "plain", siz
   return <a href={whatsappLink(phone, text)} target="_blank" rel="noreferrer" className={buttonClass(look, size)}>{face}</a>;
 }
 
-/** The same for a message from the waiting list, which then counts as sent. */
+/** The same for a message from the waiting list, which then counts as sent. In the sample academy it stays there. */
 export function SendMessage({ message, off, look = "main", size, children }: { message: { id: number; toPhone: string; body: string }; off: boolean; children: ReactNode } & Look) {
+  if (off) return <WhatsAppButton phone={message.toPhone} text={message.body} off look={look} size={size}>{children}</WhatsAppButton>;
   return (
     <Form action={sent} send={{ id: message.id }} className="inline-flex flex-col gap-2">
-      <span onClick={() => { if (!off) window.open(whatsappLink(message.toPhone, message.body), "_blank", "noreferrer"); }}>
+      <span onClick={() => { window.open(whatsappLink(message.toPhone, message.body), "_blank", "noreferrer"); }}>
         <Submit look={look} size={size}><WhatsappLogo size={18} weight="bold" aria-hidden />{children}</Submit>
       </span>
       <FormError />

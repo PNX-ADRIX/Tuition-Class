@@ -38,8 +38,8 @@ describe("rupeesInWords", () => {
     expect(rupeesInWords(1_24_015_00)).toBe("Rupees one lakh twenty-four thousand fifteen only");
     expect(rupeesInWords(3_00_00_007_00)).toBe("Rupees three crore seven only");
   });
-  it("names the paise when there are any", () => {
-    expect(rupeesInWords(900_50)).toBe("Rupees nine hundred and fifty paise only");
+  it("says paise before the number, so 100.50 can't be read as 150 paise", () => {
+    expect(rupeesInWords(100_50)).toBe("Rupees one hundred and paise fifty only");
     expect(rupeesInWords(1_00)).toBe("Rupees one only");
   });
 });

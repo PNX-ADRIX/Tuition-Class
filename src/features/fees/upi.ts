@@ -1,3 +1,6 @@
+/** Payment apps and people write the number in groups. Kept without spaces, one payment can't make two receipts. */
+export const upiReference = (typed: string): string => typed.replace(/\s/g, "");
+
 /** The parent's UPI app opens with the academy, the amount and a note filled in. */
 export function upiLink(academy: { upiId: string; name: string }, pay: { amountPaise: number; note: string }): string {
   const fields = { pa: academy.upiId, pn: academy.name, am: (pay.amountPaise / 100).toFixed(2), cu: "INR", tn: pay.note };

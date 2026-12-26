@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { waitingClaims } from "@/features/fees/claims";
 import { FeesTabs } from "@/features/fees/fees-tabs";
-import { collectedBetween } from "@/features/fees/service";
+import { takingsBetween } from "@/features/fees/service";
 import { addDays, addMonths, formatDate, isDate } from "@/lib/dates";
 import { METHOD_NAMES } from "@/lib/labels";
 import { formatRupees } from "@/lib/money";
@@ -22,9 +22,11 @@ export default async function CollectedPage({ searchParams }: PageProps<"/office
   const to = isDate(one(query.to)) ? one(query.to) : today;
   const asked = one(query.from);
   const from = isDate(asked) && asked <= to ? asked : monthStart <= to ? monthStart : to;
-  const [{ rows, totalPaise, byMethod }, claims] = await Promise.all([collectedBetween(db, actor, { from, to }), can(actor, "fees.collect") ? waitingClaims(db, actor) : null]);
+  const [{ receipts, refunds, collected, paidBack, remaining }, claims] = await Promise.all([takingsBetween(db, actor, { from, to }), can(actor, "fees.collect") ? waitingClaims(db, actor) : null]);
   const quick = [["Today", today, today], ["This month", monthStart, today], ["Last month", addMonths(monthStart, -1), addDays(monthStart, -1)]] as const;
-  const methods = Object.entries(byMethod) as [PaymentMethod, number][];
+  const sums = refunds.length ? [["Collected", collected], ["Paid back", paidBack], ["Remaining", remaining]] as const : [["Collected", collected]] as const;
+  // The same order in every line, so one method can be read from top to bottom.
+  const methods = (Object.keys(remaining.byMethod) as PaymentMethod[]).sort((a, b) => (collected.byMethod[b] ?? 0) - (collected.byMethod[a] ?? 0));
 
   return (
     <>
@@ -38,15 +40,19 @@ export default async function CollectedPage({ searchParams }: PageProps<"/office
         </div>
       </div>
       <Panel className="mb-5">
-        <dl className="flex flex-wrap items-end gap-x-9 gap-y-4 tabular-nums">
-          <div><dt className="text-sm text-soft">Collected</dt><dd className="text-[26px] leading-8 font-semibold tracking-[-0.02em]">{formatRupees(totalPaise)}</dd></div>
-          {methods.sort(([, a], [, b]) => b - a).map(([method, paise]) => <div key={method}><dt className="text-sm text-soft">{METHOD_NAMES[method]}</dt><dd className="font-medium">{formatRupees(paise)}</dd></div>)}
-        </dl>
+        <div className="divide-y divide-line">
+          {sums.map(([label, sum]) => (
+            <dl key={label} className="flex flex-wrap items-end gap-x-9 gap-y-4 py-4 tabular-nums first:pt-0 last:pb-0">
+              <div className="min-w-32"><dt className="text-sm text-soft">{label}</dt><dd className="text-[26px] leading-8 font-semibold tracking-[-0.02em]">{formatRupees(sum.totalPaise)}</dd></div>
+              {methods.map((method) => <div key={method} className="min-w-20"><dt className="text-sm text-soft">{METHOD_NAMES[method]}</dt><dd className="font-medium">{formatRupees(sum.byMethod[method] ?? 0)}</dd></div>)}
+            </dl>
+          ))}
+        </div>
       </Panel>
       <Panel flush>
-        {rows.length === 0 ? <Empty title="No payments in these days" /> : (
+        {receipts.length === 0 ? <Empty title="No payments in these days" /> : (
           <Table label="Receipts" head={["Receipt", "Student", "Paid by", { label: "Amount", end: true }]}>
-            {rows.map((row) => (
+            {receipts.map((row) => (
               <Row key={row.id}>
                 <Cell className="whitespace-nowrap"><RowLink href={`/office/receipts/${row.id}`}>{row.receiptNo}</RowLink><span className="block text-soft">{formatDate(row.receivedOn)}</span></Cell>
                 <Cell>{row.studentName}<span className="block text-soft">{row.title}</span></Cell>
@@ -57,6 +63,20 @@ export default async function CollectedPage({ searchParams }: PageProps<"/office
           </Table>
         )}
       </Panel>
+      {refunds.length > 0 && (
+        <Panel title="Paid back" flush className="mt-5">
+          <Table label="Paid back" head={["Student", "Date", "Paid by", { label: "Amount", end: true }]}>
+            {refunds.map((row) => (
+              <Row key={row.id}>
+                <Cell><RowLink href={`/office/students/${row.studentId}/fees`}>{row.studentName}</RowLink><span className="block text-soft">{row.title}</span></Cell>
+                <Cell className="whitespace-nowrap text-soft">{formatDate(row.paidOn)}</Cell>
+                <Cell className="text-soft">{METHOD_NAMES[row.method]}{row.reference && `, ${row.reference}`}{row.givenBy && <span className="block">Given by {row.givenBy}</span>}</Cell>
+                <Cell end side><span className="font-semibold">{formatRupees(row.amountPaise)}</span></Cell>
+              </Row>
+            ))}
+          </Table>
+        </Panel>
+      )}
     </>
   );
 }

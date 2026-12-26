@@ -39,5 +39,5 @@ function inWords(n: number): string {
 /** "Rupees one lakh twenty thousand only", for receipts. */
 export function rupeesInWords(paise: number): string {
   const rest = paise % 100;
-  return `Rupees ${inWords(Math.floor(paise / 100))}${rest ? ` and ${inWords(rest)} paise` : ""} only`;
+  return `Rupees ${inWords(Math.floor(paise / 100))}${rest ? ` and paise ${inWords(rest)}` : ""} only`;
 }

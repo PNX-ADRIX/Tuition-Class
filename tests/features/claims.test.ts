@@ -3,7 +3,7 @@ import type { Db } from "@/db/client";
 import { settings } from "@/db/schema";
 import { claimPayment, confirmClaim, rejectClaim, waitingClaims } from "@/features/fees/claims";
 import { upiLink } from "@/features/fees/upi";
-import { cancelPayment, planLedger, recordPayment, studentFees } from "@/features/fees/service";
+import { cancelPayment, getReceipt, planLedger, recordPayment, studentFees } from "@/features/fees/service";
 import { addStudent, smallAcademy, type Academy } from "../helpers/academy";
 import { testDb } from "../helpers/db";
 import { addBranch, addPerson } from "../helpers/people";
@@ -42,6 +42,11 @@ describe("a parent paying by UPI", () => {
     expect(await waitingClaims(db, a.accountant)).toHaveLength(0);
     await expect(confirmClaim(db, a.accountant, id, today)).rejects.toThrow("This payment was already checked.");
   });
+  it("can still be confirmed after waiting for months, with the day the parent paid", async () => {
+    const { id } = await claimPayment(db, s.parent, claim(), "2026-04-10");
+    const payment = await confirmClaim(db, a.accountant, id, today);
+    expect(await getReceipt(db, a.accountant, payment.id)).toMatchObject({ receivedOn: "2026-04-10" });
+  });
   it("is confirmed once even when two people click together", async () => {
     const { id } = await claimPayment(db, s.parent, claim(), today);
     const results = await Promise.allSettled([confirmClaim(db, a.accountant, id, today), confirmClaim(db, a.manager, id, today)]);
@@ -65,6 +70,9 @@ describe("a parent paying by UPI", () => {
     const counter = utr();
     await recordPayment(db, a.accountant, { planId: s.plan.id, amountPaise: rupees(100), method: "upi", reference: counter, receivedOn: today }, today);
     await expect(claimPayment(db, s.parent, claim({ reference: counter }), today)).rejects.toThrow("This UPI reference was already sent.");
+    const grouped = utr();
+    await recordPayment(db, a.accountant, { planId: s.plan.id, amountPaise: rupees(100), method: "upi", reference: `${grouped.slice(0, 4)} ${grouped.slice(4)}`, receivedOn: today }, today);
+    await expect(claimPayment(db, s.parent, claim({ reference: grouped }), today)).rejects.toThrow("This UPI reference was already sent.");
   });
   it("can't be for more than what's left after the payments still being checked", async () => {
     await claimPayment(db, s.parent, claim({ amountPaise: rupees(20000) }), today);

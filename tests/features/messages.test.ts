@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { consents, messages, settings } from "@/db/schema";
 import { listMessages, markSent, queueMessages, skipMessage, waitingMessage, withdrawMessages } from "@/features/messages/service";
-import { enquiryText, loginText, whatsappLink } from "@/features/messages/texts";
+import { enquiryText, loginText, receiptText, whatsappLink } from "@/features/messages/texts";
 import { addStudent, smallAcademy, type Academy } from "../helpers/academy";
 import { testDb } from "../helpers/db";
 import { addBranch, addPerson } from "../helpers/people";
@@ -72,6 +72,17 @@ describe("WhatsApp messages", () => {
   });
   it("open WhatsApp with the text ready", () => {
     expect(whatsappLink("9876543210", "Fee: ₹500 & more")).toBe("https://wa.me/919876543210?text=Fee%3A%20%E2%82%B9500%20%26%20more");
+  });
+});
+
+describe("telling a family that their money came in", () => {
+  const paid = { course: "JEE Main", amountPaise: 6000_00, receiptNo: "IA/2026-27/0001", receivedOn: today };
+  const write = (balancePaise: number) => receiptText({ name: "Ingenious Academy", phone: "" }, { ...paid, balancePaise })({ parent: "Sunita", student: "Asha" });
+  it("says what is still left for that course", () => {
+    expect(write(12000_00)).toBe("Namaste Sunita ji, we received ₹6,000 for Asha on 25 Dec 2026. Receipt IA/2026-27/0001. ₹12,000 is left for JEE Main. Thank you. Ingenious Academy");
+  });
+  it("calls that course paid, not every fee, because there may be another course", () => {
+    expect(write(0)).toContain("JEE Main is fully paid. Thank you.");
   });
 });
 

@@ -8,10 +8,11 @@ import { NotFoundError, UserError } from "@/lib/errors";
 import { formatRupees } from "@/lib/money";
 import { requireBranch, requirePermission, type Actor } from "@/lib/permissions";
 import { planLedger, takePayment } from "./service";
+import { upiReference } from "./upi";
 
 /** "I've paid": waits until someone from the office has seen the money in the bank. */
 export async function claimPayment(db: Db, actor: Actor, input: { planId: number; amountPaise: number; reference: string }, today: string) {
-  const reference = input.reference.replace(/\s/g, "");
+  const reference = upiReference(input.reference);
   return db.transaction(async (tx) => {
     const [plan] = await tx.select().from(feePlans).where(eq(feePlans.id, input.planId)).for("update");
     if (!plan) throw new NotFoundError();

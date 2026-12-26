@@ -3,7 +3,7 @@
 import { CircleNotch, WarningCircle } from "@phosphor-icons/react";
 import { unstable_rethrow } from "next/navigation";
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import type { FormState } from "@/lib/forms";
+import { firstProblem, type FormState } from "@/lib/forms";
 import { buttonClass } from "./button";
 import { cn } from "./cn";
 import { useClosePopup } from "./popup";
@@ -77,10 +77,10 @@ export function Form({ action, children, className, send, keep = false, onDone }
   );
 }
 
-/** A problem that belongs to no single field. */
-export function FormError({ name, className }: { name?: string; className?: string }) {
+/** A problem that belongs to no single field, or with `any` whichever there is, for a form that shows no fields. */
+export function FormError({ name, any = false, className }: { name?: string; any?: boolean; className?: string }) {
   const { state, changed } = useForm();
-  const message = name ? state.errors?.[name] : state.error;
+  const message = any ? firstProblem(state) : name ? state.errors?.[name] : state.error;
   if (!message || changed) return null;
   return (
     <p role="alert" tabIndex={-1} data-form-error className={cn("flex gap-2 rounded-control bg-bad-wash px-3.5 py-2.5 text-[15px] text-bad outline-none", className)}>
@@ -110,7 +110,7 @@ export function ActionButton({ action, send, children, className, ...look }: { a
   return (
     <Form action={action} send={send} className={cn("inline-flex flex-col gap-2", className)}>
       <Submit {...look}>{children}</Submit>
-      <FormError />
+      <FormError any />
     </Form>
   );
 }

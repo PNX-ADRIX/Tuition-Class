@@ -15,8 +15,9 @@ export const absentText = (academy: Academy, c: { subject: string; date: string;
 export const absentFixedText = (academy: Academy, c: { subject: string; date: string }) => (to: To) =>
   `Namaste ${to.parent} ji, a correction: ${to.student} was in ${c.subject} on ${formatDayShort(c.date)}. Please ignore our earlier message. Sorry for the worry. ${sign(academy)}`;
 
-export const receiptText = (academy: Academy, p: { amountPaise: number; receiptNo: string; receivedOn: string; balancePaise: number }) => (to: To) =>
-  `Namaste ${to.parent} ji, we received ${formatRupees(p.amountPaise)} for ${to.student} on ${formatDate(p.receivedOn)}. Receipt ${p.receiptNo}. ${p.balancePaise > 0 ? `Balance ${formatRupees(p.balancePaise)}.` : "All fees are paid."} Thank you. ${sign(academy)}`;
+/** Names the course, because the family may still owe money for another one. */
+export const receiptText = (academy: Academy, p: { course: string; amountPaise: number; receiptNo: string; receivedOn: string; balancePaise: number }) => (to: To) =>
+  `Namaste ${to.parent} ji, we received ${formatRupees(p.amountPaise)} for ${to.student} on ${formatDate(p.receivedOn)}. Receipt ${p.receiptNo}. ${p.balancePaise > 0 ? `${formatRupees(p.balancePaise)} is left for ${p.course}.` : `${p.course} is fully paid.`} Thank you. ${sign(academy)}`;
 
 export const receiptCancelledText = (academy: Academy, p: { amountPaise: number; receiptNo: string; reason: string }) => (to: To) =>
   `Namaste ${to.parent} ji, receipt ${p.receiptNo} for ${formatRupees(p.amountPaise)} (${to.student}) was cancelled: ${p.reason}. If you don't agree, ${call(academy)}. ${sign(academy)}`;

@@ -47,7 +47,7 @@ export function Receipt({ receipt, academy, balancePaise, today }: Props) {
           ))}
         </dl>
       )}
-      {!receipt.cancelledOn && balancePaise !== null && <p className="mt-5">{balancePaise > 0 ? <>Balance on {formatDate(today)}: <span className="font-semibold">{formatRupees(balancePaise)}</span></> : "All fees are paid."}</p>}
+      {!receipt.cancelledOn && balancePaise !== null && <p className="mt-5">{balancePaise > 0 ? <>On {formatDate(today)}, <span className="font-semibold">{formatRupees(balancePaise)}</span> is left for {receipt.title}.</> : `${receipt.title} is fully paid.`}</p>}
       {academy.feePolicy && <p className="mt-5 border-t border-line pt-4 text-sm whitespace-pre-line text-soft">{academy.feePolicy}</p>}
     </article>
   );

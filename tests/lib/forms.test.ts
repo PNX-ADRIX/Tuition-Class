@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { NotFoundError, UserError } from "@/lib/errors";
-import { choice, choices, day, each, id, maybeDay, maybeId, maybeRupees, maybeScore, needed, readForm, rupees, tick, toState, upload, whole, words } from "@/lib/forms";
+import { KnownPersonError, NotFoundError, UserError } from "@/lib/errors";
+import { choice, choices, day, each, firstProblem, id, maybeDay, maybeId, maybeRupees, maybeScore, needed, readForm, rupees, tick, toState, upload, whole, words } from "@/lib/forms";
 
 const form = (entries: [string, string][]) => {
   const data = new FormData();
@@ -69,6 +69,16 @@ describe("a problem becomes something the form can show", () => {
   it("under its field, or above the form when it has none", () => {
     expect(toState(new UserError("Too much.", "amount"))).toEqual({ errors: { amount: "Too much." } });
     expect(toState(new UserError("This student has left."))).toEqual({ error: "This student has left." });
+  });
+  it("with the person it asks about, when a number already belongs to someone", () => {
+    expect(toState(new KnownPersonError({ id: 7, name: "Rekha Bhosale" }, "phone"))).toEqual({
+      errors: { phone: "This number belongs to Rekha Bhosale. Tick the box if this is the same person, or correct the number." }, person: { id: 7, name: "Rekha Bhosale" },
+    });
+  });
+  it("at a button without fields, whichever kind it is", () => {
+    expect(firstProblem({ turn: 1, errors: { amountPaise: "The balance is ₹7,200. You can't take more than that." } })).toBe("The balance is ₹7,200. You can't take more than that.");
+    expect(firstProblem({ turn: 1, error: "This payment was already checked." })).toBe("This payment was already checked.");
+    expect(firstProblem({ turn: 1, done: "Saved." })).toBeUndefined();
   });
   it("leaves anything else alone, so it isn't hidden", () => {
     expect(toState(new NotFoundError())).toBeNull();

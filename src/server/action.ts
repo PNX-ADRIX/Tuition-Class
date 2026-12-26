@@ -38,7 +38,7 @@ async function answer<F extends Fields, Data>(
     unstable_rethrow(error);
     if (error instanceof NotFoundError) notFound();
     const state = toState(error);
-    if (state) return { turn, error: state.error, errors: state.errors };
+    if (state) return { turn, error: state.error, errors: state.errors, person: state.person };
     console.error(error);
     return { turn, error: "That didn't save, and nothing was changed. Please try again." };
   }

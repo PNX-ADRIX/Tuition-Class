@@ -1,5 +1,5 @@
 import { isDate, isTime } from "@/lib/dates";
-import { UserError } from "@/lib/errors";
+import { KnownPersonError, UserError } from "@/lib/errors";
 import { parseRupees } from "@/lib/money";
 
 /** What a form gets back after it was sent. Empty means nothing has happened yet. */
@@ -9,6 +9,8 @@ export type FormState<Data = unknown> = {
   done?: string;
   error?: string;
   errors?: Record<string, string>;
+  /** Who a mobile number belongs to, when the form has to ask whether it's the same person. */
+  person?: { id: number; name: string };
   data?: Data;
 };
 
@@ -49,8 +51,12 @@ export function readForm<F extends Fields>(fields: F, form: FormData): { values:
 /** Problems the person can fix. Anything else is null, for the caller to deal with. */
 export function toState(error: unknown): FormState | null {
   if (!(error instanceof UserError)) return null;
-  return error.field ? { errors: { [error.field]: error.message } } : { error: error.message };
+  const state = error.field ? { errors: { [error.field]: error.message } } : { error: error.message };
+  return error instanceof KnownPersonError ? { ...state, person: error.person } : state;
 }
+
+/** For a button, which has no fields to show a field's problem at. */
+export const firstProblem = (state: FormState): string | undefined => state.error ?? Object.values(state.errors ?? {})[0];
 
 /* ---------- Fields ---------- */
 

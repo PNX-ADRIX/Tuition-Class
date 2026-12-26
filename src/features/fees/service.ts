@@ -11,12 +11,13 @@ import { queueMessages, withdrawMessages } from "@/features/messages/service";
 import { feeText, receiptCancelledText, receiptText } from "@/features/messages/texts";
 import { getSettings, type Settings } from "@/features/settings/service";
 import { requireStaffOrFamily } from "@/features/students/access";
-import { financialYear } from "@/lib/dates";
+import { addDays, financialYear } from "@/lib/dates";
 import { NotFoundError, UserError } from "@/lib/errors";
 import { CHARGE_NAMES } from "@/lib/labels";
 import { formatRupees } from "@/lib/money";
 import { requireBranch, requirePermission, type Actor } from "@/lib/permissions";
-import { buildLedger, gstInside, lowerInstalments, remindersDue, type Ledger } from "./ledger";
+import { buildLedger, gstInside, lowerInstalments, remindersDue, type Ledger, type LedgerLine } from "./ledger";
+import { upiReference } from "./upi";
 
 /* ---------- Reading ---------- */
 
@@ -120,6 +121,30 @@ export async function collectedBetween(db: Db, actor: Actor, range: { from: stri
     .leftJoin(users, eq(users.id, payments.receivedBy))
     .where(and(between(payments.receivedOn, range.from, range.to), ownBranch(actor, students.branchId)))
     .orderBy(desc(payments.receivedOn), desc(payments.id));
+  return { rows, ...sumUp(rows) };
+}
+
+/** What came in, what was paid back to families, and what that leaves, for the person who counts the cash drawer. */
+export async function takingsBetween(db: Db, actor: Actor, range: { from: string; to: string }) {
+  const { rows: receipts, ...collected } = await collectedBetween(db, actor, range);
+  const paid = await db.select({
+    id: refunds.id, paidOn: refunds.paidOn, amountPaise: refunds.amountPaise, method: refunds.method, reference: refunds.reference, givenBy: users.name,
+    studentId: students.id, studentName: students.name, title: feePlans.title,
+  })
+    .from(refunds)
+    .innerJoin(feePlans, eq(feePlans.id, refunds.planId))
+    .innerJoin(students, eq(students.id, feePlans.studentId))
+    .leftJoin(users, eq(users.id, refunds.paidBy))
+    .where(and(between(refunds.paidOn, range.from, range.to), ownBranch(actor, students.branchId)))
+    .orderBy(desc(refunds.paidOn), desc(refunds.id));
+  // A refund gets its date and its method together, when it's paid.
+  const returned = paid.map((row) => ({ ...row, paidOn: row.paidOn!, method: row.method! }));
+  const remaining = sumUp([...receipts, ...returned.map((row) => ({ ...row, amountPaise: -row.amountPaise }))]);
+  return { receipts, refunds: returned, collected, paidBack: sumUp(returned), remaining };
+}
+
+/** Cancelled receipts don't count. */
+function sumUp(rows: { method: PaymentMethod; amountPaise: number; cancelledOn?: string | null }[]) {
   const byMethod: Partial<Record<PaymentMethod, number>> = {};
   let totalPaise = 0;
   for (const row of rows) {
@@ -127,7 +152,7 @@ export async function collectedBetween(db: Db, actor: Actor, range: { from: stri
     totalPaise += row.amountPaise;
     byMethod[row.method] = (byMethod[row.method] ?? 0) + row.amountPaise;
   }
-  return { rows, totalPaise, byMethod };
+  return { totalPaise, byMethod };
 }
 
 export async function getReceipt(db: Db, actor: Actor, paymentId: number) {
@@ -152,8 +177,12 @@ export async function getReceipt(db: Db, actor: Actor, paymentId: number) {
 
 export type NewPayment = { planId: number; amountPaise: number; method: PaymentMethod; reference: string; receivedOn: string };
 
+const OLDEST_PAYMENT_DAYS = 90;
+
+/** Money taken at the desk. A parent's UPI payment keeps its own day however long it waited, so it goes to takePayment instead. */
 export async function recordPayment(db: Db, actor: Actor, input: NewPayment, today: string) {
   requirePermission(actor, "fees.collect");
+  if (input.receivedOn < addDays(today, -OLDEST_PAYMENT_DAYS)) throw new UserError(`This date is more than ${OLDEST_PAYMENT_DAYS} days ago. Check the year.`, "receivedOn");
   const academy = await getSettings(db);
   return db.transaction((tx) => takePayment(tx, actor, input, academy, today));
 }
@@ -163,8 +192,7 @@ export async function takePayment(tx: Db, actor: Actor, input: NewPayment, acade
   const plan = await lockPlan(tx, actor, input.planId);
   if (input.amountPaise <= 0) throw new UserError("Write an amount above ₹0.", "amountPaise");
   if (input.receivedOn > today) throw new UserError("The payment date can't be in the future.", "receivedOn");
-  const reference = input.reference.trim();
-  if (!reference && input.method !== "cash") throw new UserError(NEEDS_REFERENCE[input.method], "reference");
+  const reference = cleanReference(input);
   const { balancePaise } = await planLedger(tx, plan.id, today);
   if (input.amountPaise > balancePaise) {
     throw new UserError(`The balance is ${formatRupees(balancePaise)}. You can't take more than that.`, "amountPaise");
@@ -185,15 +213,21 @@ export async function takePayment(tx: Db, actor: Actor, input: NewPayment, acade
   const after = await planLedger(tx, plan.id, today);
   await queueMessages(tx, [{
     studentId: plan.studentId, kind: "receipt", eventKey: `receipt:${payment.id}`,
-    body: receiptText(academy, { amountPaise: input.amountPaise, receiptNo, receivedOn: input.receivedOn, balancePaise: after.balancePaise }),
+    body: receiptText(academy, { course: plan.title, amountPaise: input.amountPaise, receiptNo, receivedOn: input.receivedOn, balancePaise: after.balancePaise }),
   }], today);
-  await withdrawReminders(tx, after.lines.filter((line) => line.leftPaise === 0));
+  await refreshReminders(tx, plan, today);
   return payment;
 }
 
 const NEEDS_REFERENCE: Record<Exclude<PaymentMethod, "cash">, string> = {
   cheque: "Write the cheque number.", upi: "Write the UPI reference number.", card: "Write the card slip number.", bank: "Write the bank reference number.",
 };
+
+function cleanReference({ method, reference }: { method: PaymentMethod; reference: string }): string {
+  const clean = method === "upi" ? upiReference(reference) : reference.trim();
+  if (!clean && method !== "cash") throw new UserError(NEEDS_REFERENCE[method], "reference");
+  return clean;
+}
 
 async function lockPlan(tx: Db, actor: Actor, planId: number) {
   const [plan] = await tx.select().from(feePlans).where(eq(feePlans.id, planId)).for("update");
@@ -224,6 +258,7 @@ export async function cancelPayment(db: Db, actor: Actor, paymentId: number, rea
         body: receiptCancelledText(academy, { amountPaise: payment.amountPaise, receiptNo: payment.receiptNo, reason: why }),
       }], today);
     }
+    await refreshReminders(tx, plan, today);
     await recordChange(tx, actor, "cancelled receipt", "payment", paymentId, { receiptNo: payment.receiptNo, amountPaise: payment.amountPaise, reason: why });
   });
 }
@@ -238,6 +273,8 @@ export async function addCharge(db: Db, actor: Actor, input: { planId: number; k
     const plan = await lockPlan(tx, actor, input.planId);
     if (plan.closedOn) throw new UserError("This student has left, so nothing can be added.");
     const [row] = await tx.insert(charges).values({ ...input, note: input.note.trim(), addedBy: actor.id }).returning({ id: charges.id });
+    // A charge due earlier takes money that covered later lines.
+    await refreshReminders(tx, plan, today);
     await recordChange(tx, actor, "added charge", "fee plan", plan.id, { kind: input.kind, amountPaise: input.amountPaise, on: today });
     return row;
   });
@@ -254,6 +291,7 @@ export async function cancelCharge(db: Db, actor: Actor, chargeId: number, reaso
     const { balancePaise } = await planLedger(tx, plan.id, today);
     if (balancePaise < charge.amountPaise) throw new UserError("This charge is already paid.");
     await tx.update(charges).set({ cancelledOn: today, cancelReason: reason.trim() }).where(eq(charges.id, chargeId));
+    await refreshReminders(tx, plan, today, [{ kind: "charge", id: chargeId }]);
     await recordChange(tx, actor, "cancelled charge", "fee plan", plan.id, { amountPaise: charge.amountPaise, reason: reason.trim() });
   });
 }
@@ -269,6 +307,7 @@ export async function giveDiscount(db: Db, actor: Actor, input: { planId: number
     const own = ledger.lines.filter((line) => line.kind === "instalment");
     const lowered = lowerInstalments(own, own.reduce((total, line) => total + line.paidPaise, 0), input.amountPaise);
     await replaceInstalments(tx, own, lowered);
+    await refreshReminders(tx, plan, today, own);
     await tx.update(feePlans).set({
       discountPaise: plan.discountPaise + input.amountPaise,
       discountReason: [plan.discountReason, input.reason.trim()].filter(Boolean).join("; "),
@@ -295,8 +334,7 @@ export async function payRefund(db: Db, actor: Actor, refundId: number, input: {
     const plan = await lockPlan(tx, actor, refund.planId);
     const [fresh] = await tx.select().from(refunds).where(eq(refunds.id, refundId));
     if (fresh.paidOn) throw new UserError("This refund is already paid.");
-    if (input.method !== "cash" && !input.reference.trim()) throw new UserError(NEEDS_REFERENCE[input.method], "reference");
-    await tx.update(refunds).set({ paidOn: today, method: input.method, reference: input.reference.trim(), paidBy: actor.id }).where(eq(refunds.id, refundId));
+    await tx.update(refunds).set({ paidOn: today, method: input.method, reference: cleanReference(input), paidBy: actor.id }).where(eq(refunds.id, refundId));
     await recordChange(tx, actor, "paid refund", "fee plan", plan.id, { amountPaise: refund.amountPaise });
   });
 }
@@ -314,9 +352,7 @@ export async function writeFeeReminders(db: Db, today: string) {
   await db.transaction(async (tx) => {
     // A newer reminder replaces an older one that nobody sent.
     await withdrawReminders(tx, due.map((item) => item.line), due.map((item) => reminderKey(item.line, item.offset)));
-    await queueMessages(tx, due.map(({ line, offset, studentId }) => ({
-      studentId, kind: "fee" as const, eventKey: reminderKey(line, offset), body: feeText(academy, { amountPaise: line.leftPaise, dueOn: line.dueOn }, today),
-    })), today);
+    await queueMessages(tx, due.map(({ line, offset, studentId }) => reminder(academy, studentId, line, reminderKey(line, offset), today)), today);
   });
 }
 
@@ -329,14 +365,31 @@ export async function writeTodaysReminders(db: Db, today: string) {
 }
 
 type LineRef = { kind: "instalment" | "charge"; id: number };
-const reminderKey = (line: LineRef, offset: number) => `fee:${line.kind}:${line.id}:${offset}`;
+const lineKey = (line: LineRef) => `${line.kind}:${line.id}`;
+const reminderKey = (line: LineRef, offset: number) => `fee:${lineKey(line)}:${offset}`;
+const reminder = (academy: Settings, studentId: number, line: LedgerLine, eventKey: string, today: string) =>
+  ({ studentId, kind: "fee" as const, eventKey, body: feeText(academy, { amountPaise: line.leftPaise, dueOn: line.dueOn }, today) });
 
-async function withdrawReminders(tx: Db, lines: LineRef[], except: string[] = []) {
-  if (!lines.length) return;
+/** After every change to a plan: a reminder nobody has sent yet asks for what its line owes now, or is taken back. "gone" are lines that were removed. */
+async function refreshReminders(tx: Db, plan: { id: number; studentId: number }, today: string, gone: LineRef[] = []) {
+  const { lines } = await planLedger(tx, plan.id, today);
+  const waiting = await withdrawReminders(tx, [...lines, ...gone]);
+  if (!waiting.length) return;
+  const academy = await getSettings(tx);
+  await queueMessages(tx, waiting.flatMap((eventKey) => {
+    const line = lines.find((item) => item.leftPaise > 0 && eventKey.startsWith(`fee:${lineKey(item)}:`));
+    return line ? [reminder(academy, plan.studentId, line, eventKey, today)] : [];
+  }), today);
+}
+
+/** Takes back the waiting reminders of these lines, and says which ones they were. */
+async function withdrawReminders(tx: Db, lines: LineRef[], except: string[] = []): Promise<string[]> {
+  if (!lines.length) return [];
   const line = sql`split_part(${messages.eventKey}, ':', 2) || ':' || split_part(${messages.eventKey}, ':', 3)`;
-  await tx.update(messages).set({ status: "withdrawn" }).where(and(
+  const taken = await tx.update(messages).set({ status: "withdrawn" }).where(and(
     eq(messages.kind, "fee"), eq(messages.status, "waiting"),
-    inArray(line, lines.map((item) => `${item.kind}:${item.id}`)),
+    inArray(line, lines.map(lineKey)),
     except.length ? sql`${messages.eventKey} not in ${except}` : undefined,
-  ));
+  )).returning({ eventKey: messages.eventKey });
+  return taken.map((row) => row.eventKey);
 }
