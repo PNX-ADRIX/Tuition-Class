@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { listBatches } from "@/features/batches/service";
 import { ExamPopup } from "@/features/exams/exam-form";
-import { listExams } from "@/features/exams/service";
+import { examStage, listExams } from "@/features/exams/service";
 import { listSubjects } from "@/features/setup/service";
 import { formatDate } from "@/lib/dates";
 import { one, staffPage } from "@/server/session";
@@ -10,6 +10,10 @@ import { Filter } from "@/ui/search";
 import { Cell, Row, RowLink, Table } from "@/ui/table";
 
 export const metadata: Metadata = { title: "Tests" };
+
+const STAGES = {
+  shown: <Badge tone="good">Families see them</Badge>, coming: <Badge>Coming up</Badge>, entered: <Badge tone="due">Not shown yet</Badge>, missing: <Badge tone="due">Marks missing</Badge>,
+};
 
 export default async function TestsPage({ searchParams }: PageProps<"/office/tests">) {
   const { db, actor, today } = await staffPage("tests");
@@ -31,7 +35,7 @@ export default async function TestsPage({ searchParams }: PageProps<"/office/tes
                 <Cell><RowLink href={`/office/tests/${test.id}`}>{test.name}</RowLink><span className="block text-soft">{test.subjectName}, {test.maxMarks} marks</span></Cell>
                 <Cell className="text-soft">{test.batchName}</Cell>
                 <Cell className="whitespace-nowrap text-soft">{formatDate(test.heldOn)}</Cell>
-                <Cell end side>{test.publishedOn ? <Badge tone="good">Families see them</Badge> : test.heldOn > today ? <Badge>Coming up</Badge> : test.entered ? <Badge tone="due">Not shown yet</Badge> : <Badge tone="due">Marks missing</Badge>}</Cell>
+                <Cell end side>{STAGES[examStage(test, today)]}</Cell>
               </Row>
             ))}
           </Table>

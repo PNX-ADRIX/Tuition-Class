@@ -3,13 +3,18 @@
 import { redirect } from "next/navigation";
 import { day, each, id, maybeScore, needed, tick, whole, words } from "@/lib/forms";
 import { action } from "@/server/action";
-import { createExam, deleteExam, publishExam, saveMarks, unpublishExam } from "./service";
+import { createExam, deleteExam, publishExam, saveMarks, unpublishExam, updateExam } from "./service";
 
-export const addExam = action({
-  batchId: id("Pick a batch."), subjectId: id("Pick a subject."), name: needed("Write the test's name.", 80), heldOn: day(), maxMarks: whole("Write the full marks.", 1, 1000),
-}, async (input, { db, actor, today }) => {
+const details = { subjectId: id("Pick a subject."), name: needed("Write the test's name.", 80), heldOn: day(), maxMarks: whole("Write the full marks.", 1, 1000) };
+
+export const addExam = action({ batchId: id("Pick a batch."), ...details }, async (input, { db, actor, today }) => {
   const exam = await createExam(db, actor, input, today);
   redirect(`/office/tests/${exam.id}`);
+});
+
+export const editExam = action({ examId: id(), ...details }, async ({ examId, ...input }, { db, actor, today }) => {
+  await updateExam(db, actor, examId, input, today);
+  return { done: "Test saved." };
 });
 
 export const enterMarks = action({ examId: id(), score: each(maybeScore), absent: each(tick), remark: each(words(200)) }, async ({ examId, score, absent, remark }, { db, actor }) => {

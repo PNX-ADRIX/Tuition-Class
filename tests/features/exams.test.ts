@@ -1,9 +1,11 @@
+import { and, eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
+import { batches, changes } from "@/db/schema";
 import {
-  createExam, deleteExam, getExam, listExams, publishExam, resultsFor, saveMarks, unpublishExam, upcomingExams,
+  createExam, deleteExam, examStage, getExam, listExams, publishExam, resultsFor, saveMarks, unpublishExam, upcomingExams, updateExam,
 } from "@/features/exams/service";
-import { addStudent, smallAcademy, type Academy } from "../helpers/academy";
+import { addStudent, addSubject, smallAcademy, type Academy } from "../helpers/academy";
 import { testDb } from "../helpers/db";
 import { addPerson } from "../helpers/people";
 
@@ -52,6 +54,68 @@ describe("entering marks", () => {
     await expect(enter(id, 5, 5, a.manager)).resolves.toBeUndefined();
     await expect(listExams(db, a.counsellor)).rejects.toThrow("You don't have access to this.");
     expect(await listExams(db, other)).toEqual([]);
+  });
+});
+
+describe("where a test stands", () => {
+  it("only misses marks once it's over and nobody has entered any", async () => {
+    const { id } = await make();
+    const coming = await make(a.teacher, { heldOn: "2026-12-26" });
+    const stage = async (examId: number) => examStage((await listExams(db, a.teacher)).find((exam) => exam.id === examId)!, today);
+    expect(await stage(coming.id)).toBe("coming");
+    expect(await stage(id)).toBe("missing");
+    await enter(id, 20, 10);
+    expect(await stage(id)).toBe("entered");
+    await publishExam(db, a.teacher, id, today);
+    expect(await stage(id)).toBe("shown");
+  });
+});
+
+describe("correcting a test", () => {
+  const right = (values = {}) => ({ name: "Unit test 1", subjectId: a.subject.id, heldOn: today, maxMarks: 25, ...values });
+  const edit = (id: number, values = {}, actor = a.teacher) => updateExam(db, actor, id, right(values), today);
+
+  it("changes its name, subject, date and full marks", async () => {
+    const { id } = await make();
+    const chemistry = await addSubject(db);
+    await edit(id, { name: " Unit test 2 ", subjectId: chemistry.id, heldOn: "2026-12-22", maxMarks: 50 });
+    expect(await getExam(db, a.teacher, id)).toMatchObject({ name: "Unit test 2", subjectName: chemistry.name, heldOn: "2026-12-22", maxMarks: 50, batchId: a.batch.id });
+  });
+  it("never puts the full marks below a mark already given", async () => {
+    const { id } = await make();
+    await enter(id, 17.5, 9);
+    await expect(edit(id, { maxMarks: 17 })).rejects.toMatchObject({ field: "maxMarks", message: "A mark of 17.5 is already given, so the full marks can't be less." });
+    await edit(id, { maxMarks: 18 });
+    await enter(id, 18, 9);
+  });
+  it("also works once families see it, and keeps what it said before", async () => {
+    const { id } = await make();
+    await enter(id, 20, 10);
+    await publishExam(db, a.teacher, id, today);
+    await edit(id, { maxMarks: 40 });
+    expect((await resultsFor(db, asha.parent, asha.student.id))[0]).toMatchObject({ score: 20, maxMarks: 40, percent: 50 });
+    const [change] = await db.select().from(changes).where(and(eq(changes.action, "edited test"), eq(changes.entityId, id)));
+    expect(change).toMatchObject({ actorId: a.teacher.id, entity: "test", detail: { shown: true, from: { name: "Unit test 1", maxMarks: 25 }, to: { name: "Unit test 1", maxMarks: 40 } } });
+  });
+  it("keeps the date inside the batch, unless the date stays as it was", async () => {
+    const { id } = await make();
+    await expect(edit(id, { heldOn: "2027-04-01" })).rejects.toMatchObject({ field: "heldOn", message: "Pick a date while this batch is running." });
+    await db.update(batches).set({ endsOn: "2026-12-20" }).where(eq(batches.id, a.batch.id));
+    await expect(edit(id, { name: "Final test" })).resolves.toBeUndefined();
+  });
+  it("won't take a test with marks to a day that hides them", async () => {
+    const { id } = await make();
+    const zoya = await addStudent(db, a, { name: "Zoya", joinedOn: "2026-12-20" });
+    await saveMarks(db, a.teacher, id, { [zoya.student.id]: entry(12) });
+    await expect(edit(id, { heldOn: "2026-12-26" })).rejects.toMatchObject({ field: "heldOn", message: "This test already has marks, so its date can't be in the future." });
+    await expect(edit(id, { heldOn: "2026-12-19" })).rejects.toMatchObject({ field: "heldOn", message: "Zoya has marks for this test but wasn't in the batch on that day." });
+    await expect(edit(id, { heldOn: "2026-12-21" })).resolves.toBeUndefined();
+  });
+  it("is for the same people who may delete it", async () => {
+    const { id } = await make();
+    await expect(edit(id, {}, await addPerson(db, "teacher", a.branch.id))).rejects.toThrow("Not found");
+    await expect(edit(id, {}, a.counsellor)).rejects.toThrow("You don't have access to this.");
+    await expect(edit(id, {}, a.manager)).resolves.toBeUndefined();
   });
 });
 

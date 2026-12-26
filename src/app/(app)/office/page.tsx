@@ -2,7 +2,7 @@ import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { enquiryCounts } from "@/features/enquiries/service";
-import { listExams } from "@/features/exams/service";
+import { examStage, listExams } from "@/features/exams/service";
 import { waitingClaims } from "@/features/fees/claims";
 import { feesDue } from "@/features/fees/service";
 import { countWaiting } from "@/features/messages/service";
@@ -44,7 +44,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/office">) 
     may("tests") ? listExams(db, actor) : [],
   ]);
   const early = unmarked.filter((day) => day.date < today);
-  const withoutMarks = tests.filter((test) => !test.publishedOn && test.heldOn <= today);
+  const withoutMarks = tests.filter((test) => examStage(test, today) === "missing");
 
   const todo: [number, string, string][] = [
     [unmarked.length, `${count(unmarked.length, "class", "classes")} without attendance`, early.length ? "#unmarked" : "#classes"],

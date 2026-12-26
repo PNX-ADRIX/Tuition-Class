@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { hideMarks, removeExam, showMarks } from "@/features/exams/actions";
+import { ExamPopup } from "@/features/exams/exam-form";
 import { MarksForm } from "@/features/exams/marks-form";
 import { getExam } from "@/features/exams/service";
+import { listSubjects } from "@/features/setup/service";
 import { formatDate, formatDayShort } from "@/lib/dates";
 import { can } from "@/lib/permissions";
 import { idFrom, orNotFound, staffPage } from "@/server/session";
@@ -14,12 +16,13 @@ export const metadata: Metadata = { title: "Test" };
 
 export default async function TestPage({ params }: PageProps<"/office/tests/[id]">) {
   const { db, actor, today } = await staffPage("tests");
-  const exam = await orNotFound(getExam(db, actor, idFrom((await params).id)));
+  const [exam, subjects] = await Promise.all([orNotFound(getExam(db, actor, idFrom((await params).id))), listSubjects(db)]);
   const send = { examId: exam.id };
   const coming = exam.heldOn > today;
   return (
     <>
       <PageHead title={exam.name} note={`${exam.batchName}, ${exam.subjectName}, ${formatDayShort(exam.heldOn)}, ${exam.maxMarks} marks`} back={{ href: "/office/tests", label: "Tests" }}>
+        <ExamPopup exam={exam} subjects={subjects} today={today} />
         {!exam.publishedOn && (
           <Popup label="Delete test" title={`Delete ${exam.name}?`} look="danger">
             <p className="mb-5 text-soft">The test and any marks entered for it are deleted. This can&apos;t be undone.</p>

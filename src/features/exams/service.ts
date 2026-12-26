@@ -15,10 +15,14 @@ export async function createExam(db: Db, actor: Actor, input: NewExam, today: st
   requirePermission(actor, "tests");
   const [batch] = await db.select().from(batches).where(and(eq(batches.id, input.batchId), ownBranch(actor, batches.branchId), ownBatches(actor, batches.id)));
   if (!batch) throw new NotFoundError();
-  if (input.heldOn < batch.startsOn || input.heldOn > batch.endsOn) throw new UserError("Pick a date while this batch is running.", "heldOn");
+  requireRunning(batch, input.heldOn);
   const [row] = await db.insert(exams).values({ ...input, name: input.name.trim(), createdBy: actor.id }).returning({ id: exams.id });
   await recordChange(db, actor, "added test", "test", row.id, { name: input.name.trim(), on: today });
   return row;
+}
+
+function requireRunning(batch: { startsOn: string; endsOn: string }, heldOn: string) {
+  if (heldOn < batch.startsOn || heldOn > batch.endsOn) throw new UserError("Pick a date while this batch is running.", "heldOn");
 }
 
 function selectExams(db: Db, where: SQL | undefined) {
@@ -36,6 +40,13 @@ export async function listExams(db: Db, actor: Actor, filter: { batchId?: number
   return selectExams(db, and(
     ownBranch(actor, batches.branchId), ownBatches(actor, batches.id), filter.batchId === undefined ? undefined : eq(exams.batchId, filter.batchId),
   )).limit(200);
+}
+
+/** Where a test stands, the same on the list of tests and on Today. */
+export function examStage(exam: { publishedOn: string | null; heldOn: string; entered: number }, today: string): "shown" | "coming" | "entered" | "missing" {
+  if (exam.publishedOn) return "shown";
+  if (exam.heldOn > today) return "coming";
+  return exam.entered ? "entered" : "missing";
 }
 
 async function findExam(db: Db, actor: Actor, id: number) {
@@ -61,6 +72,33 @@ export async function getExam(db: Db, actor: Actor, id: number) {
 }
 
 const round = (value: number) => Math.round(value * 10) / 10;
+
+/** Corrects a test, also while families see it. The list of changes keeps what it said before. */
+export async function updateExam(db: Db, actor: Actor, id: number, input: Omit<NewExam, "batchId">, today: string) {
+  await db.transaction(async (tx) => {
+    await tx.select({ id: exams.id }).from(exams).where(eq(exams.id, id)).for("update");
+    const exam = await findExam(tx, actor, id);
+    const given = await tx.select({ studentId: marks.studentId, name: students.name, score: marks.score }).from(marks)
+      .innerJoin(students, eq(students.id, marks.studentId)).where(eq(marks.examId, id)).orderBy(asc(students.name));
+    const highest = Math.max(0, ...given.map((row) => row.score ?? 0));
+    if (input.maxMarks < highest) throw new UserError(`A mark of ${highest} is already given, so the full marks can't be less.`, "maxMarks");
+
+    if (input.heldOn !== exam.heldOn) {
+      const [batch] = await tx.select().from(batches).where(eq(batches.id, exam.batchId));
+      requireRunning(batch, input.heldOn);
+      if (given.length && input.heldOn > today) throw new UserError("This test already has marks, so its date can't be in the future.", "heldOn");
+      // The date decides who is on the list, and marks of someone who isn't on it could never be opened again.
+      const listed = new Set((await studentsOn(tx, exam.batchId, input.heldOn)).map((person) => person.id));
+      const lost = given.find((row) => !listed.has(row.studentId));
+      if (lost) throw new UserError(`${lost.name} has marks for this test but wasn't in the batch on that day.`, "heldOn");
+    }
+
+    const values = { name: input.name.trim(), subjectId: input.subjectId, heldOn: input.heldOn, maxMarks: input.maxMarks };
+    await tx.update(exams).set(values).where(eq(exams.id, id));
+    const before = { name: exam.name, subjectId: exam.subjectId, heldOn: exam.heldOn, maxMarks: exam.maxMarks };
+    await recordChange(tx, actor, "edited test", "test", id, { from: before, to: values, shown: exam.publishedOn !== null });
+  });
+}
 
 /** An empty score that isn't "absent" means nobody has entered it yet. */
 export type MarkEntry = { score: number | null; absent: boolean; remark: string };
