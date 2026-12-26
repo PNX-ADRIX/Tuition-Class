@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/ui/cn";
+import { TabRow } from "@/ui/tab-row";
 
 /** Opens the same page for a brother or sister. */
 export function ChildSwitch({ list, current }: { list: { id: number; name: string; classLevel: string }[]; current: number }) {
@@ -10,7 +11,7 @@ export function ChildSwitch({ list, current }: { list: { id: number; name: strin
   const page = usePathname().split("/")[3];
   const same = page ? `/${page}` : "";
   return (
-    <nav aria-label="Children" className="no-print -mx-4 mb-6 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
+    <TabRow label="Children" chosen={String(current)} className="mb-6">
       <ul className="flex min-w-max gap-2">
         {list.map((child) => (
           <li key={child.id}>
@@ -24,6 +25,6 @@ export function ChildSwitch({ list, current }: { list: { id: number; name: strin
           </li>
         ))}
       </ul>
-    </nav>
+    </TabRow>
   );
 }

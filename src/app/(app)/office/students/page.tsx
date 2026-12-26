@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { LIST_LIMIT } from "@/db/filters";
 import { listBatches } from "@/features/batches/service";
-import { LIST_LIMIT, listStudents } from "@/features/students/service";
+import { listStudents } from "@/features/students/service";
 import { formatDate } from "@/lib/dates";
 import { can } from "@/lib/permissions";
 import { one, staffPage } from "@/server/session";
 import { LinkButton } from "@/ui/button";
-import { Empty, PageHead, Panel, Tabs } from "@/ui/page";
+import { Empty, ListEnd, PageHead, Panel, Tabs } from "@/ui/page";
 import { PhoneLink } from "@/ui/phone-link";
 import { Filter, Search } from "@/ui/search";
 import { Cell, Row, RowLink, Table } from "@/ui/table";
@@ -48,7 +49,7 @@ export default async function StudentsPage({ searchParams }: PageProps<"/office/
           </Table>
         )}
       </Panel>
-      {list.length === LIST_LIMIT && <p className="mt-4 text-soft">These are the first {LIST_LIMIT}. Search to find anyone else.</p>}
+      <ListEnd shown={list.length} limit={LIST_LIMIT}>Search to find anyone else.</ListEnd>
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { and, asc, avg, desc, eq, gte, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { ownBranch } from "@/db/filters";
+import { LIST_LIMIT, ownBranch } from "@/db/filters";
 import { batches, enrolments, exams, marks, students, subjects } from "@/db/schema";
 import { ownBatches } from "@/features/batches/access";
 import { studentsOn } from "@/features/batches/members";
@@ -39,7 +39,7 @@ export async function listExams(db: Db, actor: Actor, filter: { batchId?: number
   requirePermission(actor, "tests");
   return selectExams(db, and(
     ownBranch(actor, batches.branchId), ownBatches(actor, batches.id), filter.batchId === undefined ? undefined : eq(exams.batchId, filter.batchId),
-  )).limit(200);
+  )).limit(LIST_LIMIT);
 }
 
 /** Where a test stands, the same on the list of tests and on Today. */

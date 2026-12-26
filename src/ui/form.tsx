@@ -16,6 +16,14 @@ export type FormAction = (before: FormState<any>, form: FormData) => Promise<For
 type Now = { state: FormState; pending: boolean; pressed?: string; /** Something was changed since the last answer. */ changed?: boolean };
 const NO_ANSWER = "The connection dropped, so this may or may not have been saved. Check before you send it again.";
 
+/** A date that doesn't exist, or a half-typed one, would reach the server as an empty field. Only the browser can tell the two apart. */
+type Unreadable = Record<string, string>;
+function unreadable(form: HTMLFormElement): Unreadable | null {
+  const fields = [...form.elements].filter((field): field is HTMLInputElement => field instanceof HTMLInputElement && field.validity.badInput);
+  if (!fields.length) return null;
+  return Object.fromEntries(fields.map((field) => [field.name, field.type === "time" ? "This time isn't complete." : "This date doesn't exist or isn't complete."]));
+}
+
 const Current = createContext<Now>({ state: {}, pending: false });
 export const useForm = () => useContext(Current);
 
@@ -34,8 +42,9 @@ export function Form({ action, children, className, send, keep = false, onDone }
   const latest = useRef({ onDone, closePopup, keep });
   useEffect(() => { latest.current = { onDone, closePopup, keep }; });
 
-  const [state, submit, pending] = useActionState<FormState, FormData>(async (before, data) => {
-    const answer = await action(before, data).catch((error): FormState => {
+  const [state, submit, pending] = useActionState<FormState, FormData | Unreadable>(async (before, sent) => {
+    if (!(sent instanceof FormData)) return { turn: (before.turn ?? 0) + 1, errors: sent };
+    const answer = await action(before, sent).catch((error): FormState => {
       unstable_rethrow(error);
       return { turn: (before.turn ?? 0) + 1, error: NO_ANSWER };
     });
@@ -65,9 +74,9 @@ export function Form({ action, children, className, send, keep = false, onDone }
           event.preventDefault();
           if (pending) return;
           const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-          const data = new FormData(event.currentTarget, button);
+          const sent = unreadable(event.currentTarget) ?? new FormData(event.currentTarget, button);
           setPressed(button?.value ?? "");
-          startTransition(() => submit(data));
+          startTransition(() => submit(sent));
         }}
       >
         {Object.entries(send ?? {}).map(([name, value]) => <input key={name} type="hidden" name={name} value={value ?? ""} />)}

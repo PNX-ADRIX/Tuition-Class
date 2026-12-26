@@ -1,7 +1,7 @@
 import { and, count, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "@/db/client";
-import { ownBranch } from "@/db/filters";
+import { LIST_LIMIT, ownBranch } from "@/db/filters";
 import { questions, students, users } from "@/db/schema";
 import { requireChild } from "@/features/students/access";
 import { NotFoundError, UserError } from "@/lib/errors";
@@ -40,7 +40,7 @@ export async function listQuestions(db: Db, actor: Actor, view: "open" | "answer
     .from(questions).innerJoin(students, eq(students.id, questions.studentId))
     .innerJoin(asker, eq(asker.id, questions.askedBy)).leftJoin(answerer, eq(answerer.id, questions.repliedBy))
     .where(and(ownBranch(actor, students.branchId), view === "open" ? isNull(questions.repliedOn) : isNotNull(questions.repliedOn)))
-    .orderBy(view === "open" ? questions.id : desc(questions.repliedOn)).limit(200);
+    .orderBy(view === "open" ? questions.id : desc(questions.repliedOn)).limit(LIST_LIMIT);
 }
 
 export async function answerQuestion(db: Db, actor: Actor, id: number, reply: string, today: string) {

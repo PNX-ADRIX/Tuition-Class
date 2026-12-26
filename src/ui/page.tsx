@@ -86,6 +86,11 @@ export function Tabs({ label, items }: { label: string; items: { href: string; l
   );
 }
 
+/** Under a list that was cut off, so nobody thinks the rest is gone. */
+export function ListEnd({ shown, limit, children }: { shown: number; limit: number; children?: string }) {
+  return shown < limit ? null : <p className="mt-4 text-soft">Only {limit} are shown here. {children}</p>;
+}
+
 /** One number that matters, and where to look further. */
 export function Figure({ label, value, note, href, tone }: { label: string; value: ReactNode; note?: ReactNode; href?: string; tone?: "bad" }) {
   const body = (

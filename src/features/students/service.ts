@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { contains, ownBranch } from "@/db/filters";
+import { contains, LIST_LIMIT, ownBranch } from "@/db/filters";
 import {
   batches, branches, changes, claims, consents, courses, documents, enquiries, enquiryNotes, enrolments, feePlans, guardians, instalments,
   marks, messages, questions, refunds, sessions, students, users, type ConsentKind, type DocumentKind,
@@ -19,7 +19,6 @@ import { checkBirth, checkDiscount, checkSamePerson, checkSeat, joinBatch, lockB
 
 /* ---------- Reading ---------- */
 
-export const LIST_LIMIT = 300;
 export type StudentFilter = { view: "current" | "left"; search?: string; batchId?: number };
 
 const batchNames = sql<string>`coalesce((select string_agg(${batches.name}, ', ' order by ${batches.name}) from ${enrolments} join ${batches} on ${batches.id} = ${enrolments.batchId} where ${enrolments.studentId} = ${students.id} and ${enrolments.leftOn} is null), '')`;

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LIST_LIMIT } from "@/db/filters";
 import { listCourses } from "@/features/batches/service";
 import { EnquiryPopup } from "@/features/enquiries/enquiry-form";
 import { enquiryCounts, listEnquiries, type EnquiryView } from "@/features/enquiries/service";
@@ -6,7 +7,7 @@ import { listBranches } from "@/features/setup/service";
 import { formatDate, formatDayShort } from "@/lib/dates";
 import { SOURCE_NAMES, STATUS } from "@/lib/labels";
 import { one, staffPage } from "@/server/session";
-import { Badge, Empty, PageHead, Panel, Tabs } from "@/ui/page";
+import { Badge, Empty, ListEnd, PageHead, Panel, Tabs } from "@/ui/page";
 import { PhoneLink } from "@/ui/phone-link";
 import { Search } from "@/ui/search";
 import { Cell, Row, RowLink, Table } from "@/ui/table";
@@ -57,6 +58,7 @@ export default async function EnquiriesPage({ searchParams }: PageProps<"/office
           </Table>
         )}
       </Panel>
+      <ListEnd shown={list.length} limit={LIST_LIMIT}>Search to find anyone else.</ListEnd>
     </>
   );
 }

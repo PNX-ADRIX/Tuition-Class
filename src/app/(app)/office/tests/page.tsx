@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { LIST_LIMIT } from "@/db/filters";
 import { listBatches } from "@/features/batches/service";
 import { ExamPopup } from "@/features/exams/exam-form";
 import { examStage, listExams } from "@/features/exams/service";
 import { listSubjects } from "@/features/setup/service";
 import { formatDate } from "@/lib/dates";
 import { one, staffPage } from "@/server/session";
-import { Badge, Empty, PageHead, Panel } from "@/ui/page";
+import { Badge, Empty, ListEnd, PageHead, Panel } from "@/ui/page";
 import { Filter } from "@/ui/search";
 import { Cell, Row, RowLink, Table } from "@/ui/table";
 
@@ -41,6 +42,7 @@ export default async function TestsPage({ searchParams }: PageProps<"/office/tes
           </Table>
         )}
       </Panel>
+      <ListEnd shown={tests.length} limit={LIST_LIMIT}>Pick a batch to see its older ones.</ListEnd>
     </>
   );
 }

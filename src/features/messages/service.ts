@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { ownBranch } from "@/db/filters";
+import { LIST_LIMIT, ownBranch } from "@/db/filters";
 import { consents, guardians, messages, students, users, type MessageKind } from "@/db/schema";
 import { NotFoundError } from "@/lib/errors";
 import { requirePermission, type Actor } from "@/lib/permissions";
@@ -43,16 +43,16 @@ export async function withdrawMessages(db: Db, eventKeys: string[]): Promise<str
   return sent.map((row) => row.key);
 }
 
-export async function listMessages(db: Db, actor: Actor, status: "waiting" | "sent") {
+export async function listMessages(db: Db, actor: Actor, status: "waiting" | "sent", kind?: MessageKind) {
   requirePermission(actor, "messages");
   return db.select({
     id: messages.id, kind: messages.kind, toName: messages.toName, toPhone: messages.toPhone, body: messages.body,
     createdOn: messages.createdOn, sentAt: messages.sentAt, studentId: students.id, studentName: students.name,
   })
     .from(messages).innerJoin(students, eq(students.id, messages.studentId))
-    .where(and(eq(messages.status, status), ownBranch(actor, students.branchId)))
+    .where(and(eq(messages.status, status), kind && eq(messages.kind, kind), ownBranch(actor, students.branchId)))
     .orderBy(status === "waiting" ? asc(messages.id) : desc(messages.sentAt))
-    .limit(300);
+    .limit(LIST_LIMIT);
 }
 
 /** The message for one event, such as a receipt, if it still has to be sent. */

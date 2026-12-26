@@ -100,7 +100,7 @@ export default async function HomePage() {
 
       <Academy about={site.about} teachers={site.teachers} results={site.results} />
 
-      <section className="section grow book" id="book" aria-labelledby="book-h">
+      <section className="section grow book" id="book" style={{ "--hm": 2 } as CSSProperties} aria-labelledby="book-h">
         <div className="wrap grid">
           <div className="span-5 book__left">
             <div className="section-head">

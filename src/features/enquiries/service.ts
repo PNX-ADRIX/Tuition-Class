@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { contains, ownBranch } from "@/db/filters";
+import { contains, LIST_LIMIT, ownBranch } from "@/db/filters";
 import { courses, enquiries, enquiryNotes, users, type EnquirySource, type EnquiryStatus } from "@/db/schema";
 import { recordChange } from "@/features/changes";
 import { requireDetails, tidyName } from "@/features/students/admission";
@@ -155,7 +155,7 @@ export async function listEnquiries(db: Db, actor: Actor, filter: { view: Enquir
     .leftJoin(users, eq(users.id, enquiries.assignedTo))
     .where(and(ownBranch(actor, enquiries.branchId), viewFilter(filter.view, today), search))
     .orderBy(...(filter.view === "due" ? [asc(enquiries.nextCallOn), asc(enquiries.id)] : [desc(enquiries.createdOn), desc(enquiries.id)]))
-    .limit(300);
+    .limit(LIST_LIMIT);
 }
 
 function viewFilter(view: EnquiryView, today: string) {

@@ -5,7 +5,7 @@ import { PayByUpi } from "@/features/fees/pay-upi";
 import { PlanLines, PlanReceipts, PlanTotals } from "@/features/fees/plan-view";
 import { studentFees } from "@/features/fees/service";
 import { getSettings } from "@/features/settings/service";
-import { addDays, formatDate } from "@/lib/dates";
+import { formatDate } from "@/lib/dates";
 import { formatRupees } from "@/lib/money";
 import { familyPage } from "@/server/family";
 import { Empty, PageHead, Panel } from "@/ui/page";
@@ -24,8 +24,6 @@ export default async function ChildFees({ params }: PageProps<"/home/[child]/fee
         {plans.map((plan) => {
           const next = payNext(openLines(plan.ledger, plan.checkingPaise), today);
           const most = plan.ledger.balancePaise - plan.checkingPaise;
-          // An old refusal is no longer news.
-          const claims = plan.claims.filter((claim) => claim.status === "waiting" || claim.claimedOn >= addDays(today, -30));
           return (
             <Panel
               key={plan.id} title={plan.title} flush
@@ -35,7 +33,7 @@ export default async function ChildFees({ params }: PageProps<"/home/[child]/fee
                 </Popup>
               )}
             >
-              {claims.map((claim) => (
+              {plan.claims.map((claim) => (
                 <p key={claim.id} className={claim.status === "waiting" ? "border-b border-line bg-due-wash px-4 py-3 text-due sm:px-5" : "border-b border-line bg-bad-wash px-4 py-3 text-bad sm:px-5"}>
                   {claim.status === "waiting"
                     ? <>The office is checking your UPI payment of {formatRupees(claim.amountPaise)} from {formatDate(claim.claimedOn)}. The receipt appears here after that.</>

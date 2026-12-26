@@ -57,15 +57,24 @@ export async function studentFees(db: Db, actor: Actor, studentId: number, today
   await requireStaffOrFamily(db, actor, "fees.view", studentId);
   const plans = await db.select().from(feePlans).where(eq(feePlans.studentId, studentId)).orderBy(desc(feePlans.id));
   const ids = plans.map((plan) => plan.id);
-  const [money, waiting] = await Promise.all([
+  const [money, sent] = await Promise.all([
     loadMoney(db, ids, today),
-    ids.length ? db.select().from(claims).where(and(inArray(claims.planId, ids), sql`${claims.status} <> 'confirmed'`)).orderBy(desc(claims.id)) : [],
+    ids.length ? db.select().from(claims).where(inArray(claims.planId, ids)).orderBy(desc(claims.id)) : [],
   ]);
   return plans.map((plan) => {
-    const own = waiting.filter((claim) => claim.planId === plan.id);
+    const own = sent.filter((claim) => claim.planId === plan.id);
     const checkingPaise = own.reduce((total, claim) => total + (claim.status === "waiting" ? claim.amountPaise : 0), 0);
-    return { ...plan, ...money.get(plan.id)!, claims: own, checkingPaise };
+    return { ...plan, ...money.get(plan.id)!, claims: claimNews(own, money.get(plan.id)!, today), checkingPaise };
   });
+}
+
+/** What a family still has to hear about its UPI payments: the ones being checked, and a refusal until money came in after it. */
+function claimNews(own: (typeof claims.$inferSelect)[], plan: Money, today: string) {
+  return own.filter((claim) => claim.status === "waiting" || (
+    claim.status === "rejected" && plan.ledger.balancePaise > 0 && claim.claimedOn >= addDays(today, -30)
+    && !own.some((other) => other.status === "confirmed" && other.id > claim.id)
+    && !plan.payments.some((payment) => !payment.cancelledOn && payment.receivedOn > claim.claimedOn)
+  ));
 }
 
 export type DueView = "overdue" | "all" | "refunds";
@@ -260,6 +269,8 @@ export async function cancelPayment(db: Db, actor: Actor, paymentId: number, rea
       }], today);
     }
     await refreshReminders(tx, plan, today);
+    // Reminders this receipt had stopped are due again.
+    await writeFeeReminders(tx, today, plan.id);
     await recordChange(tx, actor, "cancelled receipt", "payment", paymentId, { receiptNo: payment.receiptNo, amountPaise: payment.amountPaise, reason: why });
   });
 }
@@ -342,11 +353,12 @@ export async function payRefund(db: Db, actor: Actor, refundId: number, input: {
 
 /* ---------- Reminders ---------- */
 
-/** Writes today's fee reminders for every branch. Safe to run again: one event writes one message. */
-export async function writeFeeReminders(db: Db, today: string) {
+/** Writes today's fee reminders for every branch, or for one plan. Safe to run again: one event writes one message. */
+export async function writeFeeReminders(db: Db, today: string, planId?: number) {
   const academy = await getSettings(db);
   const plans = await db.select({ id: feePlans.id, studentId: feePlans.studentId }).from(feePlans)
-    .innerJoin(students, eq(students.id, feePlans.studentId)).where(and(isNull(feePlans.closedOn), isNull(students.leftOn)));
+    .innerJoin(students, eq(students.id, feePlans.studentId))
+    .where(and(isNull(feePlans.closedOn), isNull(students.leftOn), planId === undefined ? undefined : eq(feePlans.id, planId)));
   const money = await loadMoney(db, plans.map((plan) => plan.id), today);
   const due = plans.flatMap((plan) => remindersDue(money.get(plan.id)!.ledger.lines, academy.reminderDays, today).map((item) => ({ ...item, studentId: plan.studentId })));
   if (!due.length) return;

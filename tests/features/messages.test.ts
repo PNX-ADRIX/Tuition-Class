@@ -60,6 +60,12 @@ describe("WhatsApp messages", () => {
     await skipMessage(db, a.counsellor, message.id);
     expect(await listMessages(db, a.counsellor, "waiting")).toHaveLength(0);
   });
+  it("can be listed by kind", async () => {
+    const s = await addStudent(db, a);
+    await queueMessages(db, [absent(s.student.id), { studentId: s.student.id, kind: "fee", eventKey: `fee:instalment:${s.student.id}:0`, body: () => "Fee due" }], today);
+    const kinds = async (kind?: "fee" | "receipt") => (await listMessages(db, a.counsellor, "waiting", kind)).map((m) => m.kind);
+    expect([await kinds(), await kinds("fee"), await kinds("receipt")]).toEqual([["absent", "fee"], ["fee"], []]);
+  });
   it("can be found by the event they belong to, while they wait", async () => {
     const s = await addStudent(db, a);
     await queueMessages(db, [absent(s.student.id)], today);

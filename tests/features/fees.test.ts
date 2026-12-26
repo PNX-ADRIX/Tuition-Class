@@ -168,6 +168,15 @@ describe("a fee reminder nobody has sent yet", () => {
     await pay(6000);
     expect(await asksFor()).toEqual([]);
   });
+  it("comes back when the receipt that stopped it is cancelled, unless the student has left", async () => {
+    const first = await pay(6000);
+    await cancelPayment(db, a.manager, first.id, "Cheque bounced", due);
+    expect(await asksFor()).toEqual(["₹6,000"]);
+    const second = await pay(6000);
+    await markLeft(db, a.manager, { studentId: one.student.id, leftOn: "2026-04-03", reason: "Moved" }, "2026-04-03");
+    await cancelPayment(db, a.manager, second.id, "Cheque bounced", "2026-04-03");
+    expect(await asksFor()).toEqual([]);
+  });
   it("follows a discount, also when nothing of the instalment is left", async () => {
     const less = (amount: number) => giveDiscount(db, a.manager, { planId: one.plan.id, amountPaise: rupees(amount), reason: "Merit" }, due);
     await less(7000);

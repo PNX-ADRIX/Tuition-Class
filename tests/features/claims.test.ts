@@ -62,6 +62,39 @@ describe("a parent paying by UPI", () => {
     expect(plan.claims[0]).toMatchObject({ status: "rejected", rejectReason: "Not in our bank statement" });
     await expect(claimPayment(db, s.parent, input, today)).resolves.toBeTruthy();
   });
+  it("stops being told about a refusal once money came in after it", async () => {
+    const news = async (day = today) => (await studentFees(db, s.parent, s.student.id, day))[0].claims.map((row) => row.status);
+    const refuse = async () => rejectClaim(db, a.accountant, (await claimPayment(db, s.parent, claim(), today)).id, "Not in our bank statement");
+    await refuse();
+    expect(await news()).toEqual(["rejected"]);
+    const second = await claimPayment(db, s.parent, claim({ amountPaise: rupees(1000) }), today);
+    expect(await news()).toEqual(["waiting", "rejected"]);
+    await confirmClaim(db, a.accountant, second.id, today);
+    expect(await news()).toEqual([]);
+    // Paid at the counter instead: on the same day it may have come before the refusal, on a later day it can't.
+    await refuse();
+    const counter = (receivedOn: string) => recordPayment(db, a.accountant, { planId: s.plan.id, amountPaise: rupees(100), method: "cash", reference: "", receivedOn }, "2026-12-26");
+    await counter(today);
+    expect(await news()).toEqual(["rejected"]);
+    await counter("2026-12-26");
+    expect(await news()).toEqual([]);
+  });
+  it("stops being told about a refusal after a month, or when nothing is owed any more", async () => {
+    await rejectClaim(db, a.accountant, (await claimPayment(db, s.parent, claim(), today)).id, "Not in our bank statement");
+    const news = async (day: string) => (await studentFees(db, s.parent, s.student.id, day))[0].claims.length;
+    expect([await news("2027-01-24"), await news("2027-01-25")]).toEqual([1, 0]);
+    await recordPayment(db, a.accountant, { planId: s.plan.id, amountPaise: rupees(24000), method: "cash", reference: "", receivedOn: today }, today);
+    expect(await news(today)).toBe(0);
+  });
+  it("can't use one reference twice, however it is typed", async () => {
+    const at = (reference: string) => recordPayment(db, a.accountant, { planId: s.plan.id, amountPaise: rupees(100), method: "upi", reference, receivedOn: today }, today);
+    const number = utr();
+    const { receiptNo } = await at(number);
+    await expect(at(`${number.slice(0, 4)}-${number.slice(4, 8)}-${number.slice(8)}`)).rejects.toThrow(`already on receipt ${receiptNo}`);
+    await at("ybl9f3c21");
+    await expect(at("YBL/9F3C21")).rejects.toThrow("already on receipt");
+    await expect(at(" - ")).rejects.toThrow("Write the UPI reference number.");
+  });
   it("needs the 12-digit reference, used only once", async () => {
     await expect(claimPayment(db, s.parent, claim({ reference: "12345" }), today)).rejects.toThrow("Write the 12-digit UPI reference from your payment app.");
     const reference = utr();

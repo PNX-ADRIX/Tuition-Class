@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LIST_LIMIT } from "@/db/filters";
 import { answer } from "@/features/questions/actions";
 import { listQuestions } from "@/features/questions/service";
 import { formatDate } from "@/lib/dates";
@@ -7,7 +8,7 @@ import { TOPIC_NAMES } from "@/lib/labels";
 import { one, staffPage } from "@/server/session";
 import { TextArea } from "@/ui/fields";
 import { Form, FormError, Submit } from "@/ui/form";
-import { Badge, Empty, PageHead, Panel, Tabs } from "@/ui/page";
+import { Badge, Empty, ListEnd, PageHead, Panel, Tabs } from "@/ui/page";
 import { PhoneLink } from "@/ui/phone-link";
 
 export const metadata: Metadata = { title: "Questions" };
@@ -42,6 +43,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/office
           </li>
         ))}
       </ul>
+      <ListEnd shown={list.length} limit={LIST_LIMIT} />
     </>
   );
 }

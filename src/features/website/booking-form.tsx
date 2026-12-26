@@ -14,10 +14,10 @@ const NO_ANSWER = "The connection dropped, so we may not have your request. Plea
 /** Asks for a demo class. After it is sent, a parent can start again for another child. */
 export function BookingForm(props: Props) {
   const [child, setChild] = useState(1);
-  return <Request key={child} {...props} onAgain={() => setChild(child + 1)} />;
+  return <Request key={child} {...props} again={child > 1} onAgain={() => setChild(child + 1)} />;
 }
 
-function Request({ classes, courses, branches, onAgain }: Props & { onAgain: () => void }) {
+function Request({ classes, courses, branches, again, onAgain }: Props & { again: boolean; onAgain: () => void }) {
   // Until the page's scripts have loaded the browser sends the form by itself, and the answer comes back here.
   const [posted, post] = useActionState(bookDemoClass, {});
   const [answer, send, sending] = useActionState(async (before: FormState<undefined>, form: FormData): Promise<FormState<undefined>> => (
@@ -29,6 +29,8 @@ function Request({ classes, courses, branches, onAgain }: Props & { onAgain: () 
   const state = answer.turn ? answer : posted;
   const box = useRef<HTMLDivElement>(null);
 
+  // The button that opened this form is gone, so the first field takes over.
+  useEffect(() => { if (again) box.current?.querySelector("input")?.focus(); }, [again]);
   useEffect(() => {
     if (!state.turn || !box.current) return;
     // The design kit shows and hides the lines under the fields itself, so an answer is written there the same way.
