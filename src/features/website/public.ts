@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { batches, branches, courses, enrolments, slots } from "@/db/schema";
+import { batches, branches, courses, enrolments, slots, subjects } from "@/db/schema";
 import { getSettings } from "@/features/settings/service";
 import { classesBetween } from "@/features/timetable/service";
 import { addDays } from "@/lib/dates";
@@ -9,7 +9,8 @@ import { weekTimes, type WeekTime } from "./week-times";
 
 /* What anyone on the internet may read. Every field is named here one by one, so nothing else gets out by accident. */
 
-export type PublicBatch = { id: number; name: string; branchId: number; branchName: string; startsOn: string; endsOn: string; seats: number; open: number; times: WeekTime[]; /** 1 is Monday. */ weekdays: number[] };
+export type PublicBatch = { id: number; name: string; branchId: number; branchName: string; startsOn: string; endsOn: string; seats: number; open: number; times: WeekTime[]; /** 1 is Monday. */ weekdays: number[]; /** Its classes in a week, the first day first. */ classes: PublicClass[] };
+export type PublicClass = { weekday: number; from: string; to: string; subject: string };
 export type PublicCourse = { id: number; name: string; classLevel: string; teaches: string; summary: string; months: number; feePaise: number; batches: PublicBatch[] };
 export type PublicBranch = { id: number; name: string; area: string; city: string; phone: string };
 export type NextClass = { date: string; from: string; to: string; subjectName: string; batchName: string; branchName: string; /** Seats still open in the batch. */ open: number };
@@ -32,7 +33,10 @@ export async function publicSite(db: Db, today: string): Promise<PublicSite> {
       ...course,
       batches: groups.filter((row) => row.courseId === course.id).map(({ batch }) => {
         const week = weekly.filter((c) => c.batchId === batch.id);
-        return { ...batch, times: weekTimes(week), weekdays: [...new Set(week.map((c) => c.weekday))].sort() };
+        return {
+          ...batch, times: weekTimes(week), weekdays: [...new Set(week.map((c) => c.weekday))].sort(),
+          classes: week.map(({ weekday, startTime, endTime, subject }) => ({ weekday, from: startTime, to: endTime, subject })),
+        };
       }),
     })),
   };
@@ -81,7 +85,7 @@ function shownBatches(db: Db, today: string) {
 /** The weekly timetable as it stands today, or on the first day of a batch that hasn't started. */
 function weeklyClasses(db: Db, today: string) {
   const day = sql`greatest(${batches.startsOn}, ${today}::date)`;
-  return db.select({ batchId: slots.batchId, weekday: slots.weekday, startTime: slots.startTime, endTime: slots.endTime })
-    .from(slots).innerJoin(batches, eq(batches.id, slots.batchId))
-    .where(and(lte(slots.fromDate, day), or(isNull(slots.toDate), gte(slots.toDate, day))));
+  return db.select({ batchId: slots.batchId, weekday: slots.weekday, startTime: slots.startTime, endTime: slots.endTime, subject: subjects.name })
+    .from(slots).innerJoin(batches, eq(batches.id, slots.batchId)).innerJoin(subjects, eq(subjects.id, slots.subjectId))
+    .where(and(lte(slots.fromDate, day), or(isNull(slots.toDate), gte(slots.toDate, day)))).orderBy(asc(slots.weekday), asc(slots.startTime));
 }

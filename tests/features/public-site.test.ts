@@ -145,6 +145,12 @@ describe("batches on the website", () => {
     await addSlotRow(db, { ...lesson(), weekday: 1 });
     expect(await shown()).toMatchObject([{ weekdays: [1, 5] }]);
   });
+  it("list each class of the week with its subject, and nobody's name", async () => {
+    await addSlotRow(db, { ...lesson(), weekday: 1, startTime: "17:00", endTime: "18:00" });
+    expect((await shown())[0].classes).toEqual([
+      { weekday: 1, from: "17:00", to: "18:00", subject: a.subject.name }, { weekday: 5, from: "16:00", to: "17:00", subject: a.subject.name },
+    ]);
+  });
   it("show the new times on the day the timetable changes", async () => {
     await endSlot(db, a.manager, a.slot.id, today);
     await addSlot(db, a.manager, { ...lesson(), weekday: 6, startTime: "09:00", endTime: "10:00", roomId: null }, today);
@@ -185,6 +191,7 @@ describe("people on the website", () => {
         batches: [{
           id: a.batch.id, name: a.batch.name, branchId: a.branch.id, branchName: a.branch.name, startsOn: "2026-04-01", endsOn: "2027-03-31",
           seats: 30, open: 29, times: [{ days: "Fri", from: "16:00", to: "17:00" }], weekdays: [5],
+          classes: [{ weekday: 5, from: "16:00", to: "17:00", subject: a.subject.name }],
         }],
       }],
     });

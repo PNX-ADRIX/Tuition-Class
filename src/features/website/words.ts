@@ -70,10 +70,13 @@ export function hours(from: string, to: string): string {
   return `${start.clock}${start.half === end.half ? "" : ` ${start.half}`} to ${end.clock} ${end.half}`;
 }
 
+/** "7 am", "4 pm": a row of the week. */
+export const hourName = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? "am" : "pm"}`;
+
 export const batchHours = (times: WeekTime[]) => times.map((time) => `${time.days}, ${hours(time.from, time.to)}`).join(". ");
 
-/** The time alone when it is the same on every day: the days are drawn beside it. */
-export const batchTime = (times: WeekTime[]) => (times.length === 1 ? hours(times[0].from, times[0].to) : batchHours(times) || "Days not fixed yet");
+/** A batch's days and hours, or that they aren't known yet. */
+export const batchTime = (times: WeekTime[]) => batchHours(times) || "Days not fixed yet";
 
 const DAY = /^(mon|tue|wed|thu|fri|sat|sun)[a-z]*$/i;
 

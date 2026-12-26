@@ -2,13 +2,17 @@ import type { CSSProperties } from "react";
 import { Academy } from "@/features/website/academy";
 import { Arrow, BookLink } from "@/features/website/book-link";
 import { BookingForm } from "@/features/website/booking-form";
-import { Courses } from "@/features/website/courses";
+import { Courses, WeekTable } from "@/features/website/courses";
+import { Elements } from "@/features/website/elements";
 import { Frame } from "@/features/website/frame";
 import { readSite, siteDb } from "@/features/website/load";
-import { AnswerWindow, AttendanceWindow, FeesWindow, MarksWindow, ParentsPhone } from "@/features/website/pictures";
+import { nameTiles } from "@/features/website/name-tiles";
+import { Parents } from "@/features/website/parents";
 import { nextClasses, type NextClass } from "@/features/website/public";
 import { questions } from "@/features/website/questions";
-import { dayName, exampleOf, headline, hours, lead, where } from "@/features/website/words";
+import { Stage } from "@/features/website/stage";
+import { weekOf } from "@/features/website/week-table";
+import { exampleOf, headline, hours, lead, where } from "@/features/website/words";
 import { timeInIndia, todayInIndia, WEEKDAYS, weekdayOf } from "@/lib/dates";
 import { count } from "@/lib/labels";
 
@@ -20,82 +24,48 @@ export default async function HomePage() {
   const site = await readSite();
   const today = todayInIndia();
   const coming = await nextClasses(await siteDb(), today, timeInIndia());
-  const next = coming[0];
+  const week = weekOf(site.courses);
+  const tiles = nameTiles(site);
   const withSeats = coming.filter((one) => one.open > 0).slice(0, 3);
   const example = exampleOf(site, today);
   return (
     <Frame>
-      <section className="hero hero--split" data-enter="" aria-labelledby="hero-h">
+      <Stage tiles={tiles} week={week} />
+      <section className="hero hero--tiles" data-enter="" aria-labelledby="hero-h">
         <div className="wrap">
-          <div className="hero-text grid hero__grid">
-            <div className="hero__text span-5">
-              {site.branches.length > 0 && <p className="hero__kicker"><span className="dot" aria-hidden="true" />{where(site.branches)}</p>}
-              <h1 id="hero-h">{headline(site)}</h1>
-              <p className="hero__lead">{lead(site)}</p>
-              <div className="btn-row">
-                <BookLink to="#book" />
-                {site.courses.length > 0 && <a className="btn btn--secondary" href="#courses">See the courses<Arrow /></a>}
+          <div className="hero-text hero__in">
+            <div className="hero__head">
+              <div>
+                {site.branches.length > 0 && <p className="hero__kicker"><span className="dot" aria-hidden="true" />{where(site.branches)}</p>}
+                <h1 id="hero-h">{headline(site)}</h1>
+              </div>
+              <div className="hero__say">
+                <p className="hero__lead">{lead(site)}</p>
+                <div className="btn-row">
+                  <BookLink to="#book" />
+                  {site.courses.length > 0 && <a className="btn btn--secondary" href="#courses">See the courses<Arrow /></a>}
+                </div>
               </div>
             </div>
-            <div className="hero__media span-6 start-7">
-              <ParentsPhone {...example} />
-              {next && (
-                <div className="ly-float next-class">
-                  <span className="ly-live">Next class</span>
-                  <span className="ly-float__title">{next.subjectName}, {next.batchName}</span>
-                  <span className="t-small muted">{dayName(next.date, today)}, {hours(next.from, next.to)}</span>
-                </div>
-              )}
-            </div>
+            <Elements tiles={tiles} />
           </div>
         </div>
       </section>
 
       {site.courses.length > 0 && (
         <section className="section grow" id="courses" style={{ "--hm": 2 } as CSSProperties} aria-labelledby="courses-h">
-          <div className="wrap">
+          <div className="wrap week">
             <div className="section-head">
-              <h2 id="courses-h">Courses, batches and fees</h2>
-              <p>Fees are for the whole course. Open seats are counted from today&apos;s batch lists.</p>
+              <h2 id="courses-h">Courses and fees</h2>
+              <p>Open a course to see its classes in the academy&apos;s week.</p>
             </div>
-            <Courses courses={site.courses} branches={site.branches.length} today={today} />
+            {week.slots.length > 0 && <WeekTable week={week} open={site.courses[0].id} />}
+            <Courses courses={site.courses} week={week} branches={site.branches.length} today={today} />
           </div>
         </section>
       )}
 
-      <section className="section" id="parents" style={{ "--h": 2, "--hm": 2 } as CSSProperties} data-moment="pinned-chapters" aria-labelledby="parents-h">
-        <div className="wrap mo-pc__grid">
-          <div className="mo-pc__text">
-            <h2 id="parents-h">What parents see: attendance, marks and fees</h2>
-            <ol className="mo-pc__steps">
-              <li className="mo-pc__step">
-                <h3>Attendance, class by class</h3>
-                <p>The teacher marks the register during the class. You see present, late or absent, and what was taught that day.</p>
-                <figure className="mo-pc__visual"><AttendanceWindow {...example} /></figure>
-              </li>
-              <li className="mo-pc__step">
-                <h3>Marks beside the batch average</h3>
-                <p>Each test shows your child&apos;s marks and the average of the batch. Nobody sees another child&apos;s marks, and there is no rank list.</p>
-                <figure className="mo-pc__visual"><MarksWindow {...example} /></figure>
-              </li>
-              <li className="mo-pc__step">
-                <h3>Fees, dates and receipts</h3>
-                <p>Every instalment with its date, what is paid and what is left. Each payment has a numbered receipt you can print again.</p>
-                <a className="link" href="/fees">How fees and refunds are counted</a>
-                <figure className="mo-pc__visual"><FeesWindow {...example} /></figure>
-              </li>
-            </ol>
-          </div>
-          <div className="mo-pc__visuals frame" />
-        </div>
-      </section>
-
-      <section className="section statement" id="office" data-moment="word-highlight" aria-label="Write to the office">
-        <div className="wrap">
-          <p className="t-label">Write to the office</p>
-          <p className="mo-wh__text">You should not have to ring twice to get an answer. Write your question on your child&apos;s page. The office answers <strong>in writing</strong>, and the answer <strong>stays there</strong> for the next time you need it.</p>
-        </div>
-      </section>
+      <Parents example={example} name={site.name} />
 
       <Academy about={site.about} teachers={site.teachers} results={site.results} />
 
@@ -127,7 +97,6 @@ export default async function HomePage() {
         <div className="wrap grid">
           <div className="span-5">
             <div className="section-head"><h2 id="questions-h">Questions parents ask</h2><p>Ask the office anything else when they call.</p></div>
-            <div className="answer-picture"><AnswerWindow {...example} /></div>
           </div>
           <div className="faq span-6 start-7">
             {questions(site).map(({ question, answer }) => <div key={question} className="faq__item"><h3>{question}</h3><p>{answer}</p></div>)}

@@ -28,10 +28,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const STYLES = [
-  ...["system.css", "ui/cards.css", "motion/motion.css", "layout/layout.css", "moments/pinned-chapters/moment.css", "moments/word-highlight/moment.css"].map((file) => `/assets/${file}`),
+  ...["system.css", "ui/cards.css", "motion/motion.css", "layout/layout.css"].map((file) => `/assets/${file}`),
   "/site.css", "/site-pictures.css",
 ];
-const LATER = ["moments/moments.js", "moments/lib.js", "moments/pinned-chapters/moment.js", "moments/word-highlight/moment.js"];
 // These classes hold the first words for the entrance. Both let go by themselves, so a script that never comes hides nothing.
 const BEFORE_PAINT = `{const c=document.documentElement.classList;c.add("m-enter","mo-js");setTimeout(()=>c.add("m-enter-done"),700);setTimeout(()=>c.add("mo-safe"),2500)}`;
 
@@ -42,7 +41,6 @@ export default function WebsiteLayout({ children }: { children: ReactNode }) {
       <head>
         {STYLES.map((file) => <link key={file} rel="stylesheet" href={file} />)}
         <script dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }} />
-        {LATER.map((file) => <link key={file} rel="modulepreload" href={`/assets/${file}`} />)}
       </head>
       <body>
         {children}

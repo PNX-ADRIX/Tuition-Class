@@ -3,7 +3,7 @@ import type { PublicBatch, PublicSite } from "@/features/website/public";
 import { questions } from "@/features/website/questions";
 import { batchHours, batchNote, classRange, courseGroups, dayName, exampleOf, headline, hours, lead, list, officeRows, placeOf, where, batchTime } from "@/features/website/words";
 
-const batch = (seats: number, name = "Class 10 Evening"): PublicBatch => ({ id: 1, name, branchId: 1, branchName: "Main Road branch", startsOn: "2026-04-01", endsOn: "2027-03-31", seats, open: 5, times: [], weekdays: [] });
+const batch = (seats: number, name = "Class 10 Evening"): PublicBatch => ({ id: 1, name, branchId: 1, branchName: "Main Road branch", startsOn: "2026-04-01", endsOn: "2027-03-31", seats, open: 5, times: [], weekdays: [], classes: [] });
 const course = (classLevel: string, feePaise: number, batches = [batch(30)]) => ({ id: 1, name: "Science", classLevel, teaches: "", summary: "", months: 11, feePaise, batches });
 const branch = (name: string, city = "", area = "") => ({ id: 1, name, area, city, phone: "" });
 const site = (values: Partial<PublicSite> = {}): PublicSite => ({
@@ -170,14 +170,14 @@ describe("the courses in the menu", () => {
   });
 });
 
-describe("the time beside a batch's row of days", () => {
-  it("is only the time when it is the same on every day", () => {
-    expect(batchTime([{ days: "Mon, Wed and Fri", from: "16:00", to: "18:00" }])).toBe("4 to 6 pm");
+describe("the days and hours of a batch", () => {
+  it("are one short line", () => {
+    expect(batchTime([{ days: "Mon, Wed and Fri", from: "16:00", to: "18:00" }])).toBe("Mon, Wed and Fri, 4 to 6 pm");
   });
-  it("names the days when they have different times", () => {
+  it("name each day that has a time of its own", () => {
     expect(batchTime([{ days: "Mon", from: "16:00", to: "18:00" }, { days: "Sat", from: "10:00", to: "13:00" }])).toBe("Mon, 4 to 6 pm. Sat, 10 am to 1 pm");
   });
-  it("says so when nothing is in the timetable yet", () => {
+  it("say so when nothing is in the timetable yet", () => {
     expect(batchTime([])).toBe("Days not fixed yet");
   });
 });

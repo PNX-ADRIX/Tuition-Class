@@ -35,42 +35,151 @@
   main > .section.grow > .wrap, footer.closing.grow > .wrap { flex: 1 0 auto; height: auto; }
 }
 
-/* ---------- The hero's picture: the next class stands beside the phone, and only where there is room for both ---------- */
-/* On a phone the courses keep a little distance from the first screen. */
-@media (max-width: 639px) and (min-height: 760px) { :root { --hpadb: 48px; } }
-.hero__media { container: hero-picture / size; }
-.next-class { display: none; width: 222px; }
-@container hero-picture (min-width: 600px) and (min-height: 600px) { .next-class { display: grid; } }
+/* ---------- The first screen: the name in tiles, and the canvas that draws them ---------- */
+main { position: relative; }
+/* The canvas stays put while the first screen gives way to the courses, and then goes with them. */
+.scenery { position: absolute; inset: 0 0 auto; height: 200svh; pointer-events: none; }
+.scenery[data-alone] { height: 100svh; }
+.scenery__pin { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+.scenery canvas { display: block; }
+.scenery__words { position: absolute; inset: 0; font: 500 var(--t-small)/1.4 var(--font-text); }
+.scenery__label { position: absolute; left: 0; top: 0; color: var(--muted); white-space: nowrap; opacity: 0; }
+.scenery__label--day { transform: translate(-50%, -100%); }
+.scenery__label--hour { transform: translate(-100%, -50%); }
+.scenery__tip { position: absolute; left: 0; top: 0; display: grid; gap: 2px; width: max-content; max-width: 280px; padding: 10px 14px; border-radius: 8px; background: var(--ink); color: #fff; transform: translate(-50%, calc(-100% - 6px)); opacity: 0; transition: opacity .15s; }
+.scenery__tip.is-shown { opacity: 1; }
+.scenery__tip b { font-weight: 600; }
+.scenery__tip span { color: #c9ced8; }
 
-/* ---------- Courses: what it is, its batches, its fee ---------- */
-.courses > li { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); scroll-margin-top: calc(var(--nav) + var(--s-5)); }
-.courses h3 { font: 500 var(--t-lead)/1.4 var(--font-text); letter-spacing: -0.01em; }
-.courses__what { grid-column: 1 / span 4; }
-@media (min-width: 1024px) { .courses__what p { font-size: var(--t-small); line-height: 1.5; } }
-.courses__batches { grid-column: 5 / span 6; display: grid; gap: var(--s-4); align-content: start; }
-.courses > li > .courses__fee { grid-column: 11 / span 2; justify-self: end; max-width: none; text-align: right; font-variant-numeric: tabular-nums; }
-.courses__fee span { display: block; }
-.courses__fee span:first-child { font-weight: 500; font-size: var(--t-lead); }
-.courses__fee span:last-child { font-size: var(--t-small); }
-.batch { display: grid; grid-template-columns: 220px minmax(0, 1fr); column-gap: var(--s-5); align-items: center; }
-.batch__time { grid-column: 2; font-weight: 500; }
-.batch__note { grid-column: 2; font-size: var(--t-small); line-height: 1.5; }
-.week { grid-row: 1 / span 2; display: grid; grid-template-columns: repeat(7, 28px); gap: var(--s-1); }
-.week i { display: grid; place-items: center; height: 28px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); font: 500 var(--t-label)/1 var(--font-text); color: var(--muted); }
-.week .on { background: var(--action); box-shadow: none; color: var(--action-ink); }
+.hero--tiles, #courses { position: relative; }
+.hero--tiles .hero-text { justify-content: space-between; gap: var(--s-6); }
+.hero--tiles .hero__head { align-items: end; }
+.hero--tiles .hero__say { grid-column: 8 / -1; }
+.hero--tiles .hero__say .btn-row { margin-top: var(--s-5); }
+.elements { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px; }
+.elements li { perspective: 1200px; }
+/* The tile's measures are the same as those of the drawn one, in scene/faces.ts. */
+.element { position: relative; display: block; width: 100%; aspect-ratio: 1 / 1.16; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; touch-action: pan-y pinch-zoom; user-select: none; transform-style: preserve-3d; transition: transform .7s var(--ease); }
+.element[aria-pressed="true"] { transform: rotateY(180deg); }
+.element:focus-visible { outline: 3px solid var(--accent); outline-offset: 6px; border-radius: 8.5%; }
+.element__face { position: absolute; inset: 0; container-type: inline-size; border-radius: 8.5%; background: var(--paint); color: var(--on); backface-visibility: hidden; font-weight: 500; }
+.element__face > * { position: absolute; left: 9cqw; font-size: 10cqw; line-height: 1; }
+.element__face > :first-child { top: 10cqw; font-size: 12cqw; }
+.element__face > .element__mass { top: 11.5cqw; left: auto; right: 9cqw; font-size: 8cqw; }
+.element__face > .element__symbol { left: 7.5cqw; top: 30cqw; font-size: 54cqw; font-weight: 600; letter-spacing: -.045em; }
+.element__face > .element__name { bottom: 9cqw; }
+.element__face--back { transform: rotateY(180deg); }
+.element__face--back > :first-child { top: 11cqw; font-size: 10cqw; font-weight: 600; }
+.element__face > .element__fact { top: 32cqw; right: 7cqw; font-size: max(10.8cqw, 12px); line-height: 1.26; letter-spacing: -.01em; }
 @media (max-width: 1023px) {
-  .courses > li { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--s-4); }
-  .courses__what { grid-column: 1; }
-  .courses > li > .courses__fee { grid-column: 2; grid-row: 1; }
-  .courses__batches { grid-column: 1 / -1; }
+  .hero--tiles .hero__head > :first-child, .hero--tiles .hero__say { grid-column: 1 / -1; }
+  .hero--tiles .hero__say { max-width: 560px; }
 }
 @media (max-width: 639px) {
-  .batch { grid-template-columns: 200px minmax(0, 1fr); column-gap: var(--s-3); }
-  .week { grid-row: 1; grid-template-columns: repeat(7, 26px); gap: 3px; }
-  .batch__note { grid-column: 1 / -1; margin-top: var(--s-2); }
-  .courses > li { padding-block: var(--s-6); }
+  .hero--tiles .hero__say .btn-row { margin-top: var(--s-4); }
+  .elements { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 12px; }
 }
+/* The scene draws the tiles; the buttons stay for the pointer, the keyboard and a screen reader. */
+.is-live .element { cursor: grab; transition: none; transform: none; }
+.is-live .element:active { cursor: grabbing; }
+.is-live .element__face { opacity: 0; }
 
+/* ---------- The courses, and the week beside them ---------- */
+#courses > .week { display: grid; grid-template: "head table" auto "list table" 1fr / minmax(0, 5fr) minmax(0, 8fr); column-gap: var(--s-8); }
+.week > .section-head { grid-area: head; }
+.week > .courses { grid-area: list; }
+.week__table { grid-area: table; align-self: start; width: 100%; height: min(680px, 100svh - var(--nav) - 88px); table-layout: fixed; border-spacing: 4px; font: 500 var(--t-small)/1.2 var(--font-text); }
+.week__table th { font-weight: 500; color: var(--muted); }
+.week__table abbr { text-decoration: none; }
+.week__table tbody th { width: 60px; text-align: right; padding-right: 8px; white-space: nowrap; }
+.week__table td { padding: 0; border-radius: 6px; }
+.week__table tbody td { background: color-mix(in srgb, #fff 55%, var(--bg)); }
+.lesson { display: inline-grid; place-items: center; width: 100%; height: 100%; border-radius: 6px; background: var(--paint); color: var(--on); font-weight: 600; }
+.lesson[data-other] { background: none; color: var(--muted); }
+.is-live .week__table { opacity: 0; }
+.is-pointing .week { cursor: pointer; }
+.courses details { border-top: 1px solid var(--line); }
+.courses details:last-child { border-bottom: 1px solid var(--line); }
+.courses summary { display: grid; grid-template-columns: minmax(0, 1fr) auto 16px; gap: var(--s-4); align-items: center; padding-block: 14px; cursor: pointer; list-style: none; }
+.courses summary::-webkit-details-marker { display: none; }
+.courses summary .chev { width: 16px; transition: rotate .2s; }
+.courses details[open] summary .chev { rotate: 180deg; }
+.courses h3 { font: 500 var(--t-lead)/1.4 var(--font-text); }
+.courses__more { display: grid; gap: var(--s-3); padding-bottom: var(--s-5); }
+.courses__batch { display: grid; gap: 2px; }
+.courses__batch b { font-weight: 500; }
+.courses__batch span, .courses__months { color: var(--muted); }
+.subjects { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.subjects li { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 1023px) {
+  #courses > .week { grid-template: "head" auto "table" auto "list" auto / minmax(0, 1fr); align-content: start; }
+  .week > .section-head { margin-bottom: var(--s-5); }
+  .week__table { height: min(98vw, 640px); margin-bottom: var(--s-5); }
+}
+@media (max-width: 639px) {
+  .scenery__words, .week__table { font-size: 11px; }
+  .week__table { border-spacing: 3px; }
+  .week__table tbody th { width: 38px; padding-right: 4px; }
+}
+.symbol { display: grid; place-items: center; width: 28px; height: 32px; border-radius: 4px; background: var(--paint); color: var(--on); font: 600 14px/1 var(--font-text); }
+
+
+/* ---------- The parents' pages: a phone that turns, and its pages coming off it ---------- */
+.ground-brand {
+  --bg: var(--p-accent); --surface: color-mix(in oklab, var(--p-accent) 86%, #000); --ink: #fff; --muted: #d3dafc; --accent: #fff; --accent-ink: var(--p-accent);
+  --action: #fff; --action-ink: var(--p-accent); --line: rgb(255 255 255 / .22); --line-strong: rgb(255 255 255 / .4);
+  background: var(--bg); color: var(--ink);
+}
+.tour__words, .tour__step { display: grid; gap: var(--s-7); align-content: start; }
+.tour__steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-8) var(--gutter); }
+.tour__step { gap: var(--s-5); }
+.tour__text, .tour__more { display: grid; gap: var(--s-2); justify-items: start; }
+.tour__text h3 { font: 500 var(--t-lead)/1.4 var(--font-text); letter-spacing: -.01em; }
+.tour__text p { max-width: 44ch; color: var(--muted); }
+.tour__text .link { font-size: var(--t-small); }
+.tour__sheet { margin: 0; }
+.tour__sheet :is(.pp-window, .pp-ground, .pp-sheet) { height: auto; }
+.tour__sheet .pp-ground { padding: 0; background: none; }
+.tour__sheet .pp-sheet { border: 0; border-radius: 14px; box-shadow: 0 44px 80px -28px rgb(4 8 66 / .6), 0 4px 14px rgb(4 8 66 / .22); }
+.tour__stage { display: none; }
+@media (max-width: 639px) { .tour__steps { grid-template-columns: minmax(0, 1fr); } }
+
+/* Where there is room and nobody asked for less movement, the section holds still while three screens go by. */
+@media (prefers-reduced-motion: no-preference) and (min-height: 600px) {
+  .mo-js #parents { display: block; height: 300svh; padding: 0; overflow: clip; }
+  .mo-js #parents > .tour__pin { position: sticky; top: 0; flex: none; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); column-gap: var(--gutter); height: 100svh; padding-block: var(--padt) var(--padb); }
+  .mo-js .tour__steps { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .mo-js .tour__step { padding: var(--s-4) 0 var(--s-4) var(--s-5); cursor: pointer; background: linear-gradient(#fff, #fff) 0 0 / 2px calc(var(--read, 0) * 100%) no-repeat, linear-gradient(var(--line), var(--line)) 0 0 / 2px 100% no-repeat; }
+  .mo-js .tour__text { opacity: .74; transition: opacity .3s; }
+  .mo-js .tour__step[data-on] .tour__text, .mo-js .tour__step:hover .tour__text { opacity: 1; }
+  .mo-js .tour__text p { color: inherit; }
+  .mo-js .tour__sheet { position: absolute; left: 0; top: 0; z-index: 1; width: min(520px, 38vw); opacity: 0; visibility: hidden; pointer-events: none; will-change: transform; }
+  .mo-js .tour__stage { --phone: min(330px, (100svh - var(--padt) - var(--padb)) / 2.12); display: block; position: relative; min-height: 0; }
+  .tour__phone { position: absolute; left: 50%; top: 50%; width: var(--phone); height: calc(var(--phone) * 2.05); translate: -50% -50%; font-size: calc(var(--phone) / 22.5); transform-style: preserve-3d; cursor: grab; touch-action: pan-y pinch-zoom; user-select: none; }
+  .tour__phone:active { cursor: grabbing; }
+  .tour__edge, .tour__back { position: absolute; inset: 0; border-radius: calc(var(--phone) * .138); background: #20242f; }
+  .tour__back { display: grid; place-content: center; justify-items: center; gap: .9em; background: #12151d; color: #fff; font: 500 1.35em/1.3 var(--font-text); backface-visibility: hidden; box-shadow: 0 0 5em 1em rgb(4 8 66 / .35); }
+  .tour__back .mark { width: 2.4em; height: 2.4em; }
+}
+/* A lower screen, such as a small laptop's, has room for the text of one step and the names of the others. */
+@media (prefers-reduced-motion: no-preference) and (min-height: 600px) and (min-width: 1024px) and (max-height: 819px) {
+  .mo-js #parents > .tour__pin { padding-block: calc(var(--nav) + var(--s-7)) var(--s-7); }
+  .mo-js .tour__stage { --phone: min(330px, (100svh - var(--nav) - 2 * var(--s-7)) / 2.12); }
+  .mo-js .tour__words { gap: var(--s-5); }
+  .mo-js .tour__step { padding-block: 10px; }
+  .mo-js .tour__step:not([data-on]) .tour__more { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) and (min-height: 600px) and (min-width: 1024px) and (max-width: 1279px) {
+  .mo-js #parents > .tour__pin { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+}
+@media (prefers-reduced-motion: no-preference) and (min-height: 600px) and (max-width: 1023px) {
+  .mo-js #parents > .tour__pin { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); row-gap: var(--s-4); padding-bottom: calc(var(--s-5) + var(--bar)); }
+  .mo-js .tour__words { gap: var(--s-4); }
+  .mo-js .tour__step { grid-area: 1 / 1; padding: 0; background: none; cursor: auto; }
+  .mo-js .tour__step:not([data-on]) .tour__text { opacity: 0; visibility: hidden; }
+  .mo-js .tour__sheet { width: min(520px, 100vw - 2 * var(--gut)); }
+  .mo-js .tour__stage { --phone: min(54vw, 27svh, 360px); }
+}
 /* ---------- The academy: its words beside its teachers, its results under them ---------- */
 .academy { display: grid; gap: var(--s-8); align-content: start; }
 .academy .section-head { margin-bottom: 0; }

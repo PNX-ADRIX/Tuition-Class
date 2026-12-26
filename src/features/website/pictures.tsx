@@ -35,7 +35,7 @@ const Badge = ({ look, children }: { look: Look; children: ReactNode }) => <span
 
 const TABS = [["Home", HouseSimple], ["Timetable", CalendarBlank], ["Attendance", CalendarCheck], ["Marks", Exam], ["Fees", CurrencyInr]] as const;
 
-/** Fills its frame, which has to be positioned and have a height, as .hero__media is. */
+/** Fills its frame, which has to be positioned and has a height. The frame's font size sets the size of everything in it. */
 export function ParentsPhone(shown: Shown) {
   const subjects = named(shown.subjects);
   const { next } = exampleFees(shown.today, shown.feePaise);
@@ -76,6 +76,7 @@ export function ParentsPhone(shown: Shown) {
               <div className="pp-card__head"><span className="pp-strong">Next test</span></div>
               <div className="pp-card__in"><span className="pp-cut">{coming.name}, {coming.subject}</span><span className="pp-soft">{formatDate(coming.date)}, {coming.outOf} marks</span></div>
             </div>
+            <span className="pp-soft pp-asks">Something to ask? <span className="pp-link">Write to the office</span></span>
           </div>
           <div className="pp-bar">
             {TABS.map(([name, Sign], i) => <span key={name} className={i === 0 ? "pp-tab pp-tab--on" : "pp-tab"}><Sign weight={i === 0 ? "fill" : "regular"} />{name}</span>)}
