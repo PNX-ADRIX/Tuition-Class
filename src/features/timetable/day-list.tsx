@@ -23,7 +23,7 @@ export function DayList({ actor, days, now, label, showDate = false }: { actor: 
               <RowLink href={classHref(day)}>{day.batchName}</RowLink>
               <span className="block text-soft">{day.subjectName}{day.extra && " · Extra class"}</span>
             </Cell>
-            <Cell className="text-soft max-md:order-3">{day.teacherName}</Cell>
+            <Cell className="text-soft max-md:order-3">{day.teacherName}{day.roomName && <span className="md:hidden">, {day.roomName}</span>}</Cell>
             <Cell className="text-soft" phone="hide">{day.roomName}</Cell>
             <Cell end side>
               {day.status === "held" && <Badge tone="good">Marked</Badge>}

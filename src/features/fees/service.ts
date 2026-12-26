@@ -13,7 +13,7 @@ import { getSettings, type Settings } from "@/features/settings/service";
 import { requireStaffOrFamily } from "@/features/students/access";
 import { addDays, financialYear } from "@/lib/dates";
 import { NotFoundError, UserError } from "@/lib/errors";
-import { CHARGE_NAMES } from "@/lib/labels";
+import { chargeName } from "@/lib/labels";
 import { formatRupees } from "@/lib/money";
 import { requireBranch, requirePermission, type Actor } from "@/lib/permissions";
 import { phoneDigits } from "@/lib/phone";
@@ -42,7 +42,7 @@ async function loadMoney(db: Db, planIds: number[], today: string): Promise<Map<
   const of = <T extends { planId: number }>(list: T[], id: number) => list.filter((row) => row.planId === id);
   return new Map(planIds.map((id) => {
     const own = { charges: of(extra, id), payments: of(paid, id), refunds: of(returned, id) };
-    const labelled = own.charges.map((c) => ({ ...c, label: c.note ? `${CHARGE_NAMES[c.kind]}: ${c.note}` : CHARGE_NAMES[c.kind] }));
+    const labelled = own.charges.map((c) => ({ ...c, label: chargeName(c) }));
     const opening = of(plans, id).map((plan) => ({ amountPaise: plan.amountPaise, cancelledOn: null }));
     return [id, { ...own, ledger: buildLedger({ instalments: of(parts, id), charges: labelled, payments: [...opening, ...own.payments], refunds: own.refunds }, today) }];
   }));

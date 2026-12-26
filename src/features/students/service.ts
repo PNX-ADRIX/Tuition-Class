@@ -228,12 +228,15 @@ export async function moveToBatch(db: Db, actor: Actor, input: { studentId: numb
     if (places.some((place) => place.batchId === target.id)) throw new UserError(`${student.name} is already in ${target.name}.`, "toBatchId");
     const place = places.find((item) => item.batchId === input.fromBatchId);
     if (!place) throw new NotFoundError();
-    const [current] = await tx.select({ name: batches.name, courseId: batches.courseId }).from(batches).where(eq(batches.id, input.fromBatchId));
+    const [current] = await tx.select({ name: batches.name, courseId: batches.courseId, endsOn: batches.endsOn }).from(batches).where(eq(batches.id, input.fromBatchId));
     if (current.courseId !== target.courseId) throw new UserError("That batch is for another course.", "toBatchId");
     if (input.onDate < place.joinedOn) throw new UserError("The student joined after this date.", "onDate");
     await checkSeat(tx, target, input.onDate);
     await tx.update(enrolments).set({ leftOn: input.onDate }).where(eq(enrolments.id, place.id));
     await tx.insert(enrolments).values({ studentId: student.id, batchId: target.id, joinedOn: input.onDate });
+    // The same fee now pays for the days up to the end of the new batch.
+    await tx.update(feePlans).set({ endsOn: target.endsOn })
+      .where(and(eq(feePlans.studentId, student.id), eq(feePlans.courseId, target.courseId), eq(feePlans.endsOn, current.endsOn), isNull(feePlans.closedOn)));
     // Only the owner can reach batches in two branches.
     if (student.branchId !== target.branchId) await tx.update(students).set({ branchId: target.branchId }).where(eq(students.id, student.id));
     await recordChange(tx, actor, "moved batch", "student", student.id, { from: current.name, to: target.name, onDate: input.onDate });

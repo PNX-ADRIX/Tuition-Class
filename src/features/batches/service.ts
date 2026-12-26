@@ -1,10 +1,11 @@
 import { and, asc, count, eq, gt, gte, isNull, lt, lte, ne, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { ownBranch } from "@/db/filters";
-import { batches, branches, courses, enrolments, slots, students, users } from "@/db/schema";
+import { batches, branches, courses, enrolments, feePlans, slots, students, users } from "@/db/schema";
 import { recordChange } from "@/features/changes";
 import { changeTimetable, clashesWithNewDates } from "@/features/timetable/service";
 import { NotFoundError, UserError } from "@/lib/errors";
+import { count as say } from "@/lib/labels";
 import { requireBranch, requirePermission, type Actor } from "@/lib/permissions";
 import { ownBatches } from "./access";
 
@@ -103,12 +104,32 @@ export async function saveBatch(db: Db, actor: Actor, id: number | null, input: 
     if (input.seats < open.n) throw new UserError(`${open.n} students are already in this batch.`, "seats");
     const [ever] = await tx.select({ n: count() }).from(enrolments).where(eq(enrolments.batchId, id));
     if (before.courseId !== input.courseId && ever.n > 0) throw new UserError("Students have joined this batch, so its course can't change.", "courseId");
+    const [later] = await tx.select({ n: count() }).from(enrolments).where(and(eq(enrolments.batchId, id), isNull(enrolments.leftOn), gt(enrolments.joinedOn, input.endsOn)));
+    if (later.n) throw new UserError(`${say(later.n, "student joins", "students join")} after this date.`, "endsOn");
     await tx.update(batches).set({ ...input, name }).where(eq(batches.id, id));
     if (before.startsOn !== input.startsOn || before.endsOn !== input.endsOn) {
       const clashes = await clashesWithNewDates(tx, id, input, today);
       if (clashes.length) throw new UserError(clashes.join(" "), "endsOn");
+      await moveFeePeriods(tx, before, input);
     }
     await recordChange(tx, actor, "edited batch", "batch", id, { name, seats: input.seats, startsOn: input.startsOn, endsOn: input.endsOn });
     return { id };
   });
+}
+
+/** Someone who leaves pays for the days they used of the whole batch, so the fee plans of its students follow its dates. */
+async function moveFeePeriods(tx: Db, before: typeof batches.$inferSelect, now: { startsOn: string; endsOn: string }) {
+  const firstDay = (batchStart: string) => sql`greatest(${enrolments.joinedOn}, ${batchStart}::date)`;
+  await tx.update(feePlans)
+    .set({
+      // A student who came from another batch keeps the first day they had there.
+      startsOn: sql`case when ${feePlans.startsOn} = ${firstDay(before.startsOn)} then ${firstDay(now.startsOn)} else ${feePlans.startsOn} end`,
+      endsOn: now.endsOn,
+    })
+    .from(enrolments)
+    .where(and(
+      eq(enrolments.studentId, feePlans.studentId), eq(enrolments.batchId, before.id), isNull(enrolments.leftOn),
+      // The same course in another year has other dates.
+      eq(feePlans.courseId, before.courseId), eq(feePlans.endsOn, before.endsOn), isNull(feePlans.closedOn),
+    ));
 }

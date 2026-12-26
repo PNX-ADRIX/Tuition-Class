@@ -1,17 +1,17 @@
 import { and, asc, between, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
-  attendance, batches, branches, changes, classes, consents, courses, enquiries, enrolments, exams, feePlans, guardians, marks, messages, payments,
-  questions, students, subjects, users,
+  attendance, batches, branches, changes, charges, classes, consents, courses, enquiries, enrolments, exams, feePlans, guardians, marks, messages,
+  payments, questions, refunds, students, subjects, users,
 } from "@/db/schema";
 import { attendanceFor, summarise } from "@/features/attendance/service";
 import { studentsOn } from "@/features/batches/members";
 import { getBatch } from "@/features/batches/service";
-import { collectedBetween, feesDue, planBalances, studentFees } from "@/features/fees/service";
+import { feesDue, planBalances, studentFees, takingsBetween } from "@/features/fees/service";
 import { getStudent, listStudents, type StudentFilter } from "@/features/students/service";
 import { addDays, addMonths, formatDate, formatTime } from "@/lib/dates";
 import { makeSheet, type Sheet } from "@/lib/excel";
-import { MARK_NAMES, METHOD_NAMES, STATUS } from "@/lib/labels";
+import { chargeName, MARK_NAMES, METHOD_NAMES, STATUS } from "@/lib/labels";
 import { can, requirePermission, type Actor } from "@/lib/permissions";
 
 /* Excel files for the office. Each checks who is asking, like the screens do. */
@@ -34,9 +34,19 @@ export async function studentSheets(db: Db, actor: Actor, view: StudentFilter["v
   ])];
 }
 
+/** Money paid back to a family, the same in every file. */
+const REFUND = [
+  { header: "For", width: 26, value: (r: Refund) => r.title },
+  { header: "Amount (₹)", kind: "money" as const, value: (r: Refund) => r.amountPaise },
+  { header: "Paid on", kind: "date" as const, value: (r: Refund) => r.paidOn },
+  { header: "Method", value: (r: Refund) => r.method && METHOD_NAMES[r.method] },
+  { header: "Reference", width: 20, value: (r: Refund) => r.reference },
+];
+type Refund = Pick<typeof refunds.$inferSelect, "amountPaise" | "paidOn" | "method" | "reference"> & { title: string };
+
 export async function collectionSheets(db: Db, actor: Actor, range: { from: string; to: string }): Promise<Sheet[]> {
-  const { rows } = await collectedBetween(db, actor, range);
-  return [makeSheet("Receipts", rows, [
+  const { receipts, refunds: returned } = await takingsBetween(db, actor, range);
+  return [makeSheet("Receipts", receipts, [
     { header: "Receipt", value: (p) => p.receiptNo },
     { header: "Date", kind: "date", value: (p) => p.receivedOn },
     { header: "Student", width: 26, value: (p) => p.studentName },
@@ -48,6 +58,10 @@ export async function collectionSheets(db: Db, actor: Actor, range: { from: stri
     { header: "Taken by", width: 20, value: (p) => p.takenBy },
     { header: "Cancelled", kind: "date", value: (p) => p.cancelledOn },
     { header: "Why cancelled", width: 28, value: (p) => p.cancelReason },
+  ]), makeSheet("Refunds", returned, [
+    { header: "Student", width: 26, value: (r) => r.studentName },
+    ...REFUND,
+    { header: "Paid by", width: 20, value: (r) => r.givenBy },
   ])];
 }
 
@@ -147,6 +161,7 @@ export async function studentRecordSheets(db: Db, actor: Actor, studentId: numbe
       { header: "Receipt", value: (p) => p.receiptNo }, { header: "Date", kind: "date", value: (p) => p.receivedOn }, { header: "Amount (₹)", kind: "money", value: (p) => p.amountPaise },
       { header: "Method", value: (p) => METHOD_NAMES[p.method] }, { header: "Cancelled", kind: "date", value: (p) => p.cancelledOn },
     ]),
+    makeSheet("Refunds", fees.flatMap((plan) => plan.refunds.map((row) => ({ ...row, title: plan.title }))), [{ header: "To pay by", kind: "date", value: (r) => r.dueOn }, ...REFUND]),
     makeSheet("Messages", sent, [
       { header: "Written", kind: "date", value: (m) => m.createdOn }, { header: "To", width: 24, value: (m) => m.toName }, { header: "Status", value: (m) => m.status },
       { header: "Message", width: 80, value: (m) => m.body },
@@ -161,7 +176,7 @@ export async function studentRecordSheets(db: Db, actor: Actor, studentId: numbe
 export async function everythingSheets(db: Db, actor: Actor): Promise<Sheet[]> {
   requirePermission(actor, "setup");
   const student = { studentName: students.name, admissionNo: students.admissionNo };
-  const [people, parents, places, plans, receipts, days, scores, asked, staff, history] = await Promise.all([
+  const [people, parents, places, plans, extra, receipts, returned, days, scores, asked, staff, history] = await Promise.all([
     db.select({ ...student, classLevel: students.classLevel, school: students.school, dateOfBirth: students.dateOfBirth, phone: students.phone, address: students.address, joinedOn: students.joinedOn, leftOn: students.leftOn, branchName: branches.name })
       .from(students).innerJoin(branches, eq(branches.id, students.branchId)).orderBy(asc(students.admissionNo)),
     db.select({ ...student, name: users.name, phone: users.phone, relation: guardians.relation, agreed: sql<string>`coalesce((select string_agg(${consents.kind}, ', ') from ${consents} where ${consents.studentId} = ${students.id} and ${consents.withdrawnOn} is null), '')` })
@@ -170,8 +185,12 @@ export async function everythingSheets(db: Db, actor: Actor): Promise<Sheet[]> {
       .from(enrolments).innerJoin(students, eq(students.id, enrolments.studentId)).innerJoin(batches, eq(batches.id, enrolments.batchId)).innerJoin(courses, eq(courses.id, batches.courseId)).orderBy(asc(students.admissionNo)),
     db.select({ ...student, title: feePlans.title, feePaise: feePlans.feePaise, discountPaise: feePlans.discountPaise, discountReason: feePlans.discountReason, openingPaidPaise: feePlans.openingPaidPaise, startsOn: feePlans.startsOn, endsOn: feePlans.endsOn, closedOn: feePlans.closedOn, closedFeePaise: feePlans.closedFeePaise })
       .from(feePlans).innerJoin(students, eq(students.id, feePlans.studentId)).orderBy(asc(students.admissionNo)),
+    db.select({ ...student, title: feePlans.title, kind: charges.kind, note: charges.note, dueOn: charges.dueOn, amountPaise: charges.amountPaise, cancelledOn: charges.cancelledOn, cancelReason: charges.cancelReason })
+      .from(charges).innerJoin(feePlans, eq(feePlans.id, charges.planId)).innerJoin(students, eq(students.id, feePlans.studentId)).orderBy(asc(charges.id)),
     db.select({ ...student, receiptNo: payments.receiptNo, receivedOn: payments.receivedOn, amountPaise: payments.amountPaise, method: payments.method, reference: payments.reference, cancelledOn: payments.cancelledOn, cancelReason: payments.cancelReason })
       .from(payments).innerJoin(feePlans, eq(feePlans.id, payments.planId)).innerJoin(students, eq(students.id, feePlans.studentId)).orderBy(asc(payments.id)),
+    db.select({ ...student, title: feePlans.title, dueOn: refunds.dueOn, amountPaise: refunds.amountPaise, paidOn: refunds.paidOn, method: refunds.method, reference: refunds.reference })
+      .from(refunds).innerJoin(feePlans, eq(feePlans.id, refunds.planId)).innerJoin(students, eq(students.id, feePlans.studentId)).orderBy(asc(refunds.id)),
     db.select({ ...student, date: classes.onDate, startTime: classes.startTime, batchName: batches.name, subject: subjects.name, mark: attendance.mark })
       .from(attendance).innerJoin(students, eq(students.id, attendance.studentId)).innerJoin(classes, eq(classes.id, attendance.classId)).innerJoin(batches, eq(batches.id, classes.batchId)).innerJoin(subjects, eq(subjects.id, classes.subjectId)).orderBy(asc(classes.onDate), asc(students.admissionNo)),
     db.select({ ...student, test: exams.name, heldOn: exams.heldOn, batchName: batches.name, subject: subjects.name, score: marks.score, max: exams.maxMarks })
@@ -195,9 +214,13 @@ export async function everythingSheets(db: Db, actor: Actor): Promise<Sheet[]> {
       { header: "Course", width: 26, value: (r) => r.title }, { header: "Fee (₹)", kind: "money", value: (r) => r.feePaise }, { header: "Discount (₹)", kind: "money", value: (r) => r.discountPaise },
       { header: "Reason", width: 24, value: (r) => r.discountReason }, { header: "Paid earlier (₹)", kind: "money", value: (r) => r.openingPaidPaise }, { header: "From", kind: "date", value: (r) => r.startsOn },
       { header: "To", kind: "date", value: (r) => r.endsOn }, { header: "Closed", kind: "date", value: (r) => r.closedOn }, { header: "Fee used (₹)", kind: "money", value: (r) => r.closedFeePaise }]),
+    makeSheet("Charges", extra, [...who,
+      { header: "Course", width: 26, value: (r) => r.title }, { header: "For", width: 24, value: chargeName }, { header: "Due", kind: "date", value: (r) => r.dueOn }, { header: "Amount (₹)", kind: "money", value: (r) => r.amountPaise },
+      { header: "Cancelled", kind: "date", value: (r) => r.cancelledOn }, { header: "Why cancelled", width: 28, value: (r) => r.cancelReason }]),
     makeSheet("Receipts", receipts, [{ header: "Receipt", value: (r) => r.receiptNo }, ...who,
       { header: "Date", kind: "date", value: (r) => r.receivedOn }, { header: "Amount (₹)", kind: "money", value: (r) => r.amountPaise }, { header: "Method", value: (r) => METHOD_NAMES[r.method] },
       { header: "Reference", width: 20, value: (r) => r.reference }, { header: "Cancelled", kind: "date", value: (r) => r.cancelledOn }, { header: "Why cancelled", width: 28, value: (r) => r.cancelReason }]),
+    makeSheet("Refunds", returned, [...who, { header: "To pay by", kind: "date", value: (r) => r.dueOn }, ...REFUND]),
     makeSheet("Attendance", days, [...who, { header: "Date", kind: "date", value: (r) => r.date }, { header: "Time", value: (r) => r.startTime }, { header: "Batch", width: 26, value: (r) => r.batchName }, { header: "Subject", value: (r) => r.subject }, { header: "Mark", value: (r) => MARK_NAMES[r.mark] }]),
     makeSheet("Marks", scores, [...who, { header: "Test", width: 24, value: (r) => r.test }, { header: "Date", kind: "date", value: (r) => r.heldOn }, { header: "Batch", width: 26, value: (r) => r.batchName }, { header: "Subject", value: (r) => r.subject }, { header: "Marks", kind: "number", value: (r) => r.score }, { header: "Out of", kind: "number", value: (r) => r.max }]),
     makeSheet("Enquiries", asked, [

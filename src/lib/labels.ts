@@ -14,6 +14,7 @@ export const SOURCE_NAMES: Record<EnquirySource, string> = {
 };
 export const METHOD_NAMES: Record<PaymentMethod, string> = { cash: "Cash", upi: "UPI", cheque: "Cheque", card: "Card", bank: "Bank transfer" };
 export const CHARGE_NAMES: Record<ChargeKind, string> = { late: "Late fee", books: "Books", exam: "Exam fee", other: "Other charge" };
+export const chargeName = (charge: { kind: ChargeKind; note: string }) => (charge.note ? `${CHARGE_NAMES[charge.kind]}: ${charge.note}` : CHARGE_NAMES[charge.kind]);
 export const DOCUMENT_NAMES: Record<DocumentKind, string> = { photo: "Photo", id: "ID proof", marksheet: "Last marksheet", address: "Address proof" };
 export const AUDIENCE_NAMES: Record<Audience, string> = { everyone: "Everyone", staff: "Staff", families: "Families" };
 export const MESSAGE_NAMES: Record<MessageKind, string> = { absent: "Absence", fee: "Fee", receipt: "Receipt" };

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { enrolments, settings, users } from "@/db/schema";
+import { saveBatch } from "@/features/batches/service";
 import { claimPayment } from "@/features/fees/claims";
 import { planLedger, recordPayment, studentFees } from "@/features/fees/service";
 import { enrolStudent, eraseStudent, getStudent, lastDayProblem, leavingPreview, listStudents, markLeft, moveToBatch } from "@/features/students/service";
@@ -88,6 +89,58 @@ describe("leaving early", () => {
     await expect(markLeft(db, a.manager, { ...leave, leftOn: "2027-02-01" }, today)).rejects.toThrow("The leaving date can't be in the future.");
     await markLeft(db, a.manager, leave, today);
     await expect(markLeft(db, a.manager, leave, today)).rejects.toThrow("This student has already left.");
+  });
+});
+
+describe("the days a fee pays for", () => {
+  const second = { discountPaise: 0, discountReason: "", instalments: 1, firstDueOn: "2026-07-01" };
+  /** The plans of the student, the newest first. */
+  const periods = async () => (await studentFees(db, a.manager, s.student.id, today)).map((plan) => `${plan.startsOn} to ${plan.endsOn}`);
+  const correct = (batch: Academy["batch"], dates: { startsOn?: string; endsOn?: string }) => {
+    const { branchId, courseId, name, seats, startsOn, endsOn } = { ...batch, ...dates };
+    return saveBatch(db, a.manager, batch.id, { branchId, courseId, name, seats, startsOn, endsOn }, today);
+  };
+
+  it("follow the batch when its dates are put right", async () => {
+    const wrong = await addBatch(db, a.branch.id, { endsOn: "2027-01-31" });
+    await enrolStudent(db, a.counsellor, { ...second, studentId: s.student.id, batchId: wrong.id, joinedOn: "2026-07-01" }, today);
+    const used = async () => (await leavingPreview(db, a.manager, s.student.id, "2026-12-26"))[1].usedFeePaise;
+    // 178 of 215 days, then 178 of 335.
+    expect(await used()).toBe(19_869_00);
+    await correct(wrong, { endsOn: "2027-05-31" });
+    expect(await used()).toBe(12_752_00);
+    expect(await periods()).toEqual(["2026-07-01 to 2027-05-31", "2026-04-01 to 2027-03-31"]);
+  });
+  it("start when the batch starts, or later for a student who joined later", async () => {
+    await correct(a.batch, { startsOn: "2026-06-01" });
+    expect(await periods()).toEqual(["2026-06-01 to 2027-03-31"]);
+    await correct({ ...a.batch, startsOn: "2026-06-01" }, { startsOn: "2026-03-01" });
+    expect(await periods()).toEqual(["2026-04-01 to 2027-03-31"]);
+  });
+  it("go on to the end of the new batch after a move, from the same first day", async () => {
+    const longer = await addBatch(db, a.branch.id, { courseId: a.course.id, startsOn: "2026-06-01", endsOn: "2027-05-31" });
+    await moveToBatch(db, a.counsellor, { studentId: s.student.id, fromBatchId: a.batch.id, toBatchId: longer.id, onDate: "2026-12-01" });
+    expect(await periods()).toEqual(["2026-04-01 to 2027-05-31"]);
+    await correct(longer, { startsOn: "2026-05-01", endsOn: "2027-06-30" });
+    expect(await periods()).toEqual(["2026-04-01 to 2027-06-30"]);
+  });
+  it("stay as they were for another year, and for a fee that was settled", async () => {
+    const nextYear = await addBatch(db, a.branch.id, { courseId: a.course.id, startsOn: "2027-04-01", endsOn: "2028-03-31" });
+    await enrolStudent(db, a.counsellor, { ...second, studentId: s.student.id, batchId: nextYear.id, joinedOn: "2027-04-01" }, today);
+    await correct(nextYear, { endsOn: "2028-05-31" });
+    expect(await periods()).toEqual(["2027-04-01 to 2028-05-31", "2026-04-01 to 2027-03-31"]);
+
+    const back = await addStudent(db, a);
+    await markLeft(db, a.manager, { studentId: back.student.id, leftOn: "2026-10-01", reason: "Moved" }, today);
+    await enrolStudent(db, a.counsellor, { ...second, studentId: back.student.id, batchId: a.batch.id, joinedOn: "2026-12-01" }, today);
+    await correct(a.batch, { endsOn: "2027-04-30" });
+    const plans = await studentFees(db, a.manager, back.student.id, today);
+    expect(plans.map((plan) => [plan.startsOn, plan.endsOn, plan.closedOn])).toEqual([["2026-12-01", "2027-04-30", null], ["2026-04-01", "2027-03-31", "2026-10-01"]]);
+  });
+  it("can't end before a student has joined", async () => {
+    const other = await addBatch(db, a.branch.id);
+    await enrolStudent(db, a.counsellor, { ...second, studentId: s.student.id, batchId: other.id, joinedOn: "2027-02-01" }, today);
+    await expect(correct(other, { endsOn: "2027-01-31" })).rejects.toThrow("1 student joins after this date.");
   });
 });
 
