@@ -13,20 +13,20 @@ export function Kit() {
   return null;
 }
 
-/** Marks the menu entry of the part that is in the middle of the screen. */
+/** Marks the menu entry of the part being read: the last one that has reached the top quarter of the screen. */
 function markMenu() {
   const links = [...document.querySelectorAll<HTMLAnchorElement>(".nav__links .nav__link[href^='#']")];
-  const watch = new IntersectionObserver((parts) => {
-    const here = parts.filter((part) => part.isIntersecting).map((part) => `#${part.target.id}`);
-    if (!here.length) return;
-    const now = links.find((link) => here.includes(link.hash));
+  // Teachers and results are inside a section, so every part the menu names counts too.
+  const named = links.map((link) => document.getElementById(link.hash.slice(1))).filter((part) => part !== null);
+  const parts = [...new Set([...document.querySelectorAll("main > section, footer"), ...named])];
+  const watch = new IntersectionObserver(() => {
+    const tops = parts.map((part) => ({ id: part.id, top: part.getBoundingClientRect().top }));
+    const now = tops.filter((part) => part.top <= innerHeight / 4).sort((a, b) => a.top - b.top).at(-1);
     for (const link of links) {
-      if (link === now) link.setAttribute("aria-current", "true");
+      if (link.hash === `#${now?.id}`) link.setAttribute("aria-current", "true");
       else link.removeAttribute("aria-current");
     }
-  }, { rootMargin: "-50% 0px" });
-  // Teachers and results are inside a section, so every part the menu names is watched too.
-  const named = links.map((link) => document.getElementById(link.hash.slice(1))).filter((part) => part !== null);
-  for (const part of new Set([...document.querySelectorAll("main > section, footer"), ...named])) watch.observe(part);
+  }, { rootMargin: "-25% 0px -75%" });
+  for (const part of parts) watch.observe(part);
   return () => watch.disconnect();
 }
