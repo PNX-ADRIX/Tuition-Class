@@ -72,7 +72,7 @@ The website is fed from the system, so the office never edits code to change it.
 - **Teachers:** under Set-up, Website, tick "Show on the website" for each person. Phone numbers are never shown.
 - **Results:** added by the owner under Set-up, Website. A result appears only when ticked, and ticking needs the date the student agreed. That date cannot be before the result date.
 
-`docs/website.md` lists the sentences the academy should confirm, the photographs to ask for, and how the page was designed and checked.
+`docs/website.md` lists the sentences the academy should confirm, the photographs to ask for, and how the page is built.
 
 While the sample data is loaded, the website shows a Demo mark and asks search engines to stay away.
 

@@ -79,7 +79,7 @@ Each line has its test in the task that owns the code (5, 2, 5, 1, 9).
 - [x] Staff accounts, settings, rooms and branches, website details
 
 ### 10. Public website
-- [ ] Design skill run: copy, plan, deal, build, checks, `GATE: PASS`
+- [x] Design skill run: copy, plan, deal, build, checks, `GATE: PASS`
 
 ### 11. Finish
 - [x] Browser walk-through as each role, on a computer and a phone width

@@ -36,6 +36,8 @@ These sentences describe how the academy works. The owner should read them once 
 - Someone who leaves pays for the days until then, and the rest comes back within the refund days.
 - The office answers questions in writing on the child's page.
 
+The central guidelines for coaching centres also ask the website for the number of students taught and how many were admitted where they applied. The system can't know the second number, so write both in "About the academy", only with figures the academy can prove.
+
 ## Photographs
 
 There are none yet, so the pictures are the parents' own page, drawn in HTML (`pictures.tsx`). The figures in them are examples. Four photographs would help most:

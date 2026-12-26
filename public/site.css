@@ -36,6 +36,8 @@
 }
 
 /* ---------- The hero's picture: the next class stands beside the phone, and only where there is room for both ---------- */
+/* On a phone the courses keep a little distance from the first screen. */
+@media (max-width: 639px) and (min-height: 760px) { :root { --hpadb: 48px; } }
 .hero__media { container: hero-picture / size; }
 .next-class { display: none; width: 222px; }
 @container hero-picture (min-width: 600px) and (min-height: 600px) { .next-class { display: grid; } }
