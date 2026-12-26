@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Excel files" };
 
 export default async function ReportsPage() {
   const { db, actor, today } = await staffPage("students.contact");
-  const batches = await listBatches(db, actor, { view: "running" }, today);
+  const batches = can(actor, "attendance.mark") ? await listBatches(db, actor, { view: "running" }, today) : [];
   const money = can(actor, "fees.view");
   const get = <><DownloadSimple size={18} weight="bold" aria-hidden />Download</>;
   return (

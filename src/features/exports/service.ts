@@ -67,6 +67,7 @@ export async function dueSheets(db: Db, actor: Actor, today: string): Promise<Sh
 
 /** One row for each student and one column for each class held in the month. */
 export async function attendanceSheets(db: Db, actor: Actor, input: { batchId: number; month: string }): Promise<Sheet[]> {
+  requirePermission(actor, "attendance.mark");
   const from = `${input.month}-01`;
   const to = addDays(addMonths(from, 1), -1);
   const batch = await getBatch(db, actor, input.batchId, from);

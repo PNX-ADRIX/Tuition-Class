@@ -22,11 +22,12 @@ export default async function BatchPage({ params }: PageProps<"/office/batches/[
   const { db, actor, today } = await staffPage("batches.view");
   const batch = await orNotFound(getBatch(db, actor, idFrom((await params).id), today));
   const mayEdit = can(actor, "batches.edit");
+  const seesAttendance = can(actor, "attendance.mark");
   // A finished batch only opens for its own details, so a wrong end date can be put right.
   const edits = mayEdit && batch.view !== "finished";
   const [slots, summaries, courses, branches, choices, subjects] = await Promise.all([
     weeklySlots(db, { batchIds: [batch.id] }, today),
-    summariesFor(db, batch.students.map((student) => student.id), { from: addDays(today, -29), to: today }),
+    summariesFor(db, seesAttendance ? batch.students.map((student) => student.id) : [], { from: addDays(today, -29), to: today }),
     mayEdit ? listCourses(db) : [], mayEdit ? listBranches(db, actor) : [], timetableChoices(db, actor), can(actor, "tests") ? listSubjects(db) : [],
   ]);
 
@@ -62,16 +63,16 @@ export default async function BatchPage({ params }: PageProps<"/office/batches/[
             )}
           </Panel>
         </div>
-        <Panel title="Students" note="Attendance is for the last 30 days." flush side={can(actor, "students.view") && batch.students.length > 0 && <PlainLinkButton href={`/office/files/attendance?batchId=${batch.id}&month=${today.slice(0, 7)}`} look="plain" size="sm">This month in Excel</PlainLinkButton>}>
+        <Panel title="Students" note={seesAttendance && "Attendance is for the last 30 days."} flush side={seesAttendance && batch.students.length > 0 && <PlainLinkButton href={`/office/files/attendance?batchId=${batch.id}&month=${today.slice(0, 7)}`} look="plain" size="sm">This month in Excel</PlainLinkButton>}>
           {batch.students.length === 0 ? <Empty title="No students yet">Students join a batch when you admit them.</Empty> : (
-            <Table label="Students" head={["Student", "Joined", { label: "Attendance", end: true }]}>
+            <Table label="Students" head={["Student", "Joined", ...(seesAttendance ? [{ label: "Attendance", end: true }] : [])]}>
               {batch.students.map((student) => {
                 const percent = summaries.get(student.id)?.percent ?? null;
                 return (
                   <Row key={student.id}>
                     <Cell><RowLink href={`/office/students/${student.id}`}>{student.name}</RowLink><span className="block text-soft">{student.admissionNo}</span></Cell>
                     <Cell className="text-soft" label="Joined" phone="hide">{formatDate(student.joinedOn)}</Cell>
-                    <Cell end side className={percent !== null && percent < 75 ? "font-semibold text-bad" : ""}>{percent === null ? <span className="text-soft">–</span> : `${percent}%`}</Cell>
+                    {seesAttendance && <Cell end side className={percent !== null && percent < 75 ? "font-semibold text-bad" : ""}>{percent === null ? <span className="text-soft">–</span> : `${percent}%`}</Cell>}
                   </Row>
                 );
               })}

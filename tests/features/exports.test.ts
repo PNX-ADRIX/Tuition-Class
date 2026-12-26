@@ -43,6 +43,12 @@ describe("Excel files", () => {
     const [row] = await open(await attendanceSheets(db, a.manager, { batchId: a.batch.id, month: "2026-12" }));
     expect(row).toMatchObject({ Name: "Asha", [`25 Dec ${a.subject.name}`]: "Late", "Attendance %": 100 });
   });
+  it("show attendance only to people who mark it", async () => {
+    const sheets = (actor: Academy["owner"]) => attendanceSheets(db, actor, { batchId: a.batch.id, month: "2026-12" });
+    await expect(sheets(a.counsellor)).rejects.toThrow("You don't have access to this.");
+    await expect(sheets(a.accountant)).rejects.toThrow("You don't have access to this.");
+    await expect(sheets(a.teacher)).resolves.toHaveLength(1);
+  });
   it("respect who may see what", async () => {
     await expect(collectionSheets(db, a.teacher, { from: today, to: today })).rejects.toThrow("You don't have access to this.");
     await expect(studentSheets(db, a.teacher, "current", today)).rejects.toThrow("You don't have access to this.");
