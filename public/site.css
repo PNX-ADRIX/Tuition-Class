@@ -90,6 +90,8 @@ main { position: relative; }
 #courses > .week { display: grid; grid-template: "head table" auto "list table" 1fr / minmax(0, 5fr) minmax(0, 8fr); column-gap: var(--s-8); }
 .week > .section-head { grid-area: head; }
 .week > .courses { grid-area: list; }
+/* Twelve pixels more and the open course would push the week off a screen of 900. */
+@media (min-width: 1024px) { #courses { --padb: 56px; } }
 .week__table { grid-area: table; align-self: start; width: 100%; height: min(680px, 100svh - var(--nav) - 88px); table-layout: fixed; border-spacing: 4px; font: 500 var(--t-small)/1.2 var(--font-text); }
 .week__table th { font-weight: 500; color: var(--muted); }
 .week__table abbr { text-decoration: none; }

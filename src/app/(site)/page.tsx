@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react";
 import { Academy } from "@/features/website/academy";
 import { Arrow, BookLink } from "@/features/website/book-link";
 import { BookingForm } from "@/features/website/booking-form";
@@ -53,7 +52,7 @@ export default async function HomePage() {
       </section>
 
       {site.courses.length > 0 && (
-        <section className="section grow" id="courses" style={{ "--hm": 2 } as CSSProperties} aria-labelledby="courses-h">
+        <section className="section grow" id="courses" aria-labelledby="courses-h">
           <div className="wrap week">
             <div className="section-head">
               <h2 id="courses-h">Courses and fees</h2>
@@ -69,7 +68,7 @@ export default async function HomePage() {
 
       <Academy about={site.about} teachers={site.teachers} results={site.results} subjects={week.subjects} />
 
-      <section className="section grow book" id="book" style={{ "--hm": 2 } as CSSProperties} aria-labelledby="book-h">
+      <section className="section grow book" id="book" aria-labelledby="book-h">
         <div className="wrap grid">
           <div className="span-5 book__left">
             <div className="section-head">
@@ -93,7 +92,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="section grow" id="questions" style={{ "--hm": 2 } as CSSProperties} aria-labelledby="questions-h">
+      <section className="section grow" id="questions" aria-labelledby="questions-h">
         <div className="wrap asks">
           <div className="section-head"><h2 id="questions-h">Questions parents ask</h2><p>Ask the office anything else when they call.</p></div>
           {questions(site).map(({ question, answer }) => <div key={question} className="asks__one"><h3>{question}</h3><p>{answer}</p></div>)}

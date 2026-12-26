@@ -255,8 +255,9 @@ export async function startScene({ main, holder, tiles, week, lost }: SceneParts
     renderer.setRenderTarget(null);
     await ready;
     behind.dispose();
-    if (context.isContextLost()) { end(); return; }
-    canvas.addEventListener("webglcontextlost", () => { end(); lost(); }, { signal: listening.signal });
+    const gone = () => { end(); lost(); };
+    if (context.isContextLost()) { gone(); return; }
+    canvas.addEventListener("webglcontextlost", gone, { signal: listening.signal });
     holder.append(canvas, overlay);
     tick(0, 0);
     main.classList.add("is-live");
