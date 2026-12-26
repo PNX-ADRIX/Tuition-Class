@@ -26,10 +26,12 @@ export async function listResults(db: Db, actor: Actor) {
   return db.select().from(siteResults).orderBy(desc(siteResults.resultOn), asc(siteResults.studentName));
 }
 
-export async function saveResult(db: Db, actor: Actor, id: number | null, input: ResultDetails) {
+export async function saveResult(db: Db, actor: Actor, id: number | null, input: ResultDetails, today: string) {
   requirePermission(actor, "setup");
+  if (input.resultOn > today) throw new UserError("The day the result came out can't be in the future.", "resultOn");
   if (input.onWebsite && !input.consentOn) throw new UserError("Write the date the student agreed.", "consentOn");
   if (input.consentOn && input.consentOn < input.resultOn) throw new UserError("The student has to agree after the result came out.", "consentOn");
+  if (input.consentOn && input.consentOn > today) throw new UserError("The day the student agreed can't be in the future.", "consentOn");
   const values = { ...input, studentName: input.studentName.trim(), exam: input.exam.trim(), score: input.score.trim() };
   if (id === null) return (await db.insert(siteResults).values(values).returning({ id: siteResults.id }))[0];
   const [row] = await db.update(siteResults).set(values).where(eq(siteResults.id, id)).returning({ id: siteResults.id });

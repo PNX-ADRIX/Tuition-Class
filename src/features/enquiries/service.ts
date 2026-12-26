@@ -2,9 +2,11 @@ import { and, asc, count, desc, eq, gte, inArray, isNull, lte, or, sql } from "d
 import type { Db } from "@/db/client";
 import { contains, ownBranch } from "@/db/filters";
 import { courses, enquiries, enquiryNotes, users, type EnquirySource, type EnquiryStatus } from "@/db/schema";
+import { recordChange } from "@/features/changes";
+import { requireDetails, tidyName } from "@/features/students/admission";
 import { NotFoundError, UserError } from "@/lib/errors";
 import { requireBranch, requirePermission, type Actor } from "@/lib/permissions";
-import { normalisePhone } from "@/lib/phone";
+import { normalisePhone, phoneDigits } from "@/lib/phone";
 
 const OPEN = ["new", "contacted", "demo"] as const satisfies readonly EnquiryStatus[];
 const WEBSITE_PER_DAY = 5;
@@ -22,7 +24,7 @@ export async function createEnquiry(db: Db, actor: Actor | null, input: NewEnqui
   }
   const phone = normalisePhone(input.phone);
   if (!phone) throw new UserError("Write a 10-digit mobile number.", "phone");
-  const studentName = input.studentName.trim();
+  const studentName = tidyName(input.studentName);
 
   return db.transaction(async (tx) => {
     if (!actor && (await websiteRequestsToday(tx, phone, today)) >= WEBSITE_PER_DAY) {
@@ -30,7 +32,7 @@ export async function createEnquiry(db: Db, actor: Actor | null, input: NewEnqui
     }
     const [open] = await tx.select({ id: enquiries.id }).from(enquiries).where(and(
       eq(enquiries.branchId, input.branchId), eq(enquiries.phone, phone), inArray(enquiries.status, OPEN),
-      sql`lower(${enquiries.studentName}) = lower(${studentName})`,
+      sql`lower(trim(regexp_replace(${enquiries.studentName}, '[[:space:]]+', ' ', 'g'))) = lower(${studentName})`,
     ));
     if (open) {
       const words = [actor ? "Asked again." : "Asked again on the website.", input.message.trim()].filter(Boolean).join(" ");
@@ -39,7 +41,7 @@ export async function createEnquiry(db: Db, actor: Actor | null, input: NewEnqui
       return { id: open.id, already: true };
     }
     const [created] = await tx.insert(enquiries).values({
-      ...input, phone, studentName, parentName: input.parentName.trim(), message: input.message.trim(),
+      ...input, phone, studentName, parentName: tidyName(input.parentName), message: input.message.trim(),
       source: actor ? input.source : "website", assignedTo: actor?.id ?? null, nextCallOn: today, createdOn: today,
     }).returning({ id: enquiries.id });
     return { id: created.id, already: false };
@@ -59,14 +61,17 @@ export type Call = { note: string; status: EnquiryStatus; nextCallOn: string | n
 
 /** One call: what was said, where the enquiry stands now, and when to call again. */
 export async function logCall(db: Db, actor: Actor, id: number, call: Call, today: string) {
-  const enquiry = await findEnquiry(db, actor, id);
-  if (enquiry.status === "joined") throw new UserError("This student has already joined.");
-  if (call.status === "joined") throw new UserError("Use Admit to turn this enquiry into a student.", "status");
-  if (call.status === "demo" && !call.demoOn) throw new UserError("Pick the demo class date.", "demoOn");
-  if (call.status === "lost" && !call.lostReason.trim()) throw new UserError("Write why they didn't join.", "lostReason");
-  if (call.nextCallOn && call.nextCallOn < today) throw new UserError("The next call can't be in the past.", "nextCallOn");
-
   await db.transaction(async (tx) => {
+    const enquiry = await findForChange(tx, actor, id);
+    if (enquiry.status === "joined") throw new UserError("This student has already joined.");
+    if (call.status === "joined") throw new UserError("Use Admit to turn this enquiry into a student.", "status");
+    if (call.status === "demo") {
+      if (!call.demoOn) throw new UserError("Pick the demo class date.", "demoOn");
+      if (call.demoOn < today) throw new UserError("The demo class can't be in the past.", "demoOn");
+    }
+    if (call.status === "lost" && !call.lostReason.trim()) throw new UserError("Write why they didn't join.", "lostReason");
+    if (call.nextCallOn && call.nextCallOn < today) throw new UserError("The next call can't be in the past.", "nextCallOn");
+
     await tx.update(enquiries).set({
       status: call.status,
       nextCallOn: call.status === "lost" ? null : call.nextCallOn,
@@ -81,7 +86,7 @@ export async function logCall(db: Db, actor: Actor, id: number, call: Call, toda
 }
 
 export async function assignEnquiry(db: Db, actor: Actor, id: number, userId: number | null) {
-  const enquiry = await findEnquiry(db, actor, id);
+  const enquiry = await findForChange(db, actor, id);
   if (userId !== null) {
     const [person] = await db.select({ role: users.role, branchId: users.branchId, active: users.active }).from(users).where(eq(users.id, userId));
     const fits = person?.active && ["owner", "manager", "counsellor"].includes(person.role)
@@ -91,9 +96,31 @@ export async function assignEnquiry(db: Db, actor: Actor, id: number, userId: nu
   await db.update(enquiries).set({ assignedTo: userId }).where(eq(enquiries.id, id));
 }
 
-async function findEnquiry(db: Db, actor: Actor, id: number) {
+/** Removes the family at their request. The row stays without a name, so the counts by source and month stay right. */
+export async function eraseEnquiry(db: Db, actor: Actor, id: number) {
+  requirePermission(actor, "setup");
+  await db.transaction(async (tx) => {
+    const enquiry = await findForChange(tx, actor, id);
+    if (enquiry.status === "joined" || enquiry.studentId) throw new UserError("This family has joined. Remove the student's details instead.");
+    if (enquiry.status !== "lost") throw new UserError("Mark it as not joining first.");
+    await tx.update(enquiries)
+      .set({ studentName: "Removed", parentName: "", phone: "", referredBy: "", message: "", lostReason: "" }).where(eq(enquiries.id, id));
+    await tx.delete(enquiryNotes).where(eq(enquiryNotes.enquiryId, id));
+    await recordChange(tx, actor, "removed personal details", "enquiry", id);
+  });
+}
+
+/** Holds the enquiry until the change is saved, so a call and a removal at the same moment can't mix. */
+async function findForChange(db: Db, actor: Actor, id: number) {
+  const enquiry = await findEnquiry(db, actor, id, true);
+  requireDetails(enquiry);
+  return enquiry;
+}
+
+async function findEnquiry(db: Db, actor: Actor, id: number, lock = false) {
   requirePermission(actor, "enquiries");
-  const [row] = await db.select().from(enquiries).where(and(eq(enquiries.id, id), ownBranch(actor, enquiries.branchId)));
+  const query = db.select().from(enquiries).where(and(eq(enquiries.id, id), ownBranch(actor, enquiries.branchId)));
+  const [row] = await (lock ? query.for("update") : query);
   if (!row) throw new NotFoundError();
   return row;
 }
@@ -114,7 +141,7 @@ export type EnquiryView = "due" | "open" | "joined" | "lost" | "all";
 
 export async function listEnquiries(db: Db, actor: Actor, filter: { view: EnquiryView; search?: string }, today: string) {
   requirePermission(actor, "enquiries");
-  const digits = filter.search?.replace(/\D/g, "") ?? "";
+  const digits = phoneDigits(filter.search ?? "");
   const search = filter.search?.trim()
     ? or(contains(enquiries.studentName, filter.search), contains(enquiries.parentName, filter.search), digits.length >= 3 ? contains(enquiries.phone, digits) : undefined)
     : undefined;

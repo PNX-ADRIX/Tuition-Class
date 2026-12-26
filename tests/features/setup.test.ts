@@ -8,7 +8,7 @@ import {
 } from "@/features/setup/service";
 import { getSettings, saveSettings, type SettingsDetails } from "@/features/settings/service";
 import { publicResults, publicTeachers, saveResult } from "@/features/website/service";
-import { addStudent, smallAcademy, type Academy } from "../helpers/academy";
+import { addBatch, addStudent, smallAcademy, type Academy } from "../helpers/academy";
 import { testDb } from "../helpers/db";
 import { addBranch, addPerson } from "../helpers/people";
 
@@ -17,15 +17,28 @@ let a: Academy;
 let phone = 9_300_000_000;
 const today = "2026-12-25";
 const nextPhone = () => String(++phone);
+const FULL_NUMBER = "Write the full number, with the area code for a landline.";
 beforeAll(async () => { db = await testDb(); });
 beforeEach(async () => { a = await smallAcademy(db); });
 
 describe("branches, rooms and subjects", () => {
   it("branches belong to the owner", async () => {
     const values = { name: `City ${a.branch.id}`, area: "MP Nagar", city: "Bhopal", phone: "", active: true };
-    const { id } = await saveBranch(db, a.owner, null, values);
-    await expect(saveBranch(db, a.owner, null, { ...values, name: values.name.toUpperCase() })).rejects.toThrow("There is already a branch with this name.");
-    await expect(saveBranch(db, a.manager, id, values)).rejects.toThrow("You don't have access to this.");
+    const { id } = await saveBranch(db, a.owner, null, values, today);
+    await expect(saveBranch(db, a.owner, null, { ...values, name: values.name.toUpperCase() }, today)).rejects.toThrow("There is already a branch with this name.");
+    await expect(saveBranch(db, a.manager, id, values, today)).rejects.toThrow("You don't have access to this.");
+    await expect(saveBranch(db, a.owner, id, { ...values, phone: "2345678" }, today)).rejects.toMatchObject({ message: FULL_NUMBER, field: "phone" });
+    await expect(saveBranch(db, a.owner, id, { ...values, phone: "0755-2345678" }, today)).resolves.toEqual({ id });
+  });
+  it("a branch can't be closed before its last batch has ended", async () => {
+    const values = { name: `North ${a.branch.id}`, area: "", city: "Bhopal", phone: "", active: true };
+    await addBatch(db, a.branch.id, { name: "Ended", startsOn: "2025-04-01", endsOn: "2026-12-24" });
+    await addBatch(db, a.branch.id, { name: "Zenith 2027", startsOn: "2027-04-01", endsOn: "2028-03-31" });
+    const close = (day: string, city = "Bhopal") => saveBranch(db, a.owner, a.branch.id, { ...values, city, active: false }, day);
+    await expect(close(today)).rejects.toMatchObject({ message: `This branch still has ${a.batch.name}, Zenith 2027. It can be closed when its last batch has ended.`, field: "active" });
+    await close("2028-04-01");
+    // A closed branch can still be corrected.
+    await expect(close(today, "Indore")).resolves.toEqual({ id: a.branch.id });
   });
   it("rooms belong to a branch, and one in use can't be removed", async () => {
     const { id } = await saveRoom(db, a.manager, null, { branchId: a.branch.id, name: "Lab", seats: 20 });
@@ -114,10 +127,11 @@ describe("academy settings", () => {
     await expect(saveSettings(db, a.owner, values({ upiId: "academy" }))).rejects.toThrow("A UPI ID looks like name@bank.");
     await expect(saveSettings(db, a.owner, values({ gstin: "23AAAAA" }))).rejects.toThrow("A GST number has 15 letters and digits.");
     await expect(saveSettings(db, a.owner, values({ whatsapp: "12345" }))).rejects.toThrow("Write a 10-digit mobile number.");
+    await expect(saveSettings(db, a.owner, values({ phone: "98765 432" }))).rejects.toMatchObject({ message: FULL_NUMBER, field: "phone" });
     await expect(saveSettings(db, a.owner, values({ code: "I/A" }))).rejects.toThrow("Use 2 to 6 letters.");
     await expect(saveSettings(db, a.owner, values({ email: "office@academy" }))).rejects.toThrow("An email address looks like name@example.com.");
-    await saveSettings(db, a.owner, values({ email: " office@academy.example " }));
-    expect((await getSettings(db)).email).toBe("office@academy.example");
+    await saveSettings(db, a.owner, values({ email: " office@academy.example ", phone: " 0591-2345678 " }));
+    expect(await getSettings(db)).toMatchObject({ email: "office@academy.example", phone: "0591-2345678" });
   });
 });
 
@@ -131,11 +145,14 @@ describe("what the website shows", () => {
   });
   it("shows a result only when the student agreed after it came out", async () => {
     const result = { studentName: "Asha", exam: "Class 10 board", score: "92%", resultOn: "2026-05-15", consentOn: null, onWebsite: true };
-    await expect(saveResult(db, a.owner, null, result)).rejects.toThrow("Write the date the student agreed.");
-    await expect(saveResult(db, a.owner, null, { ...result, consentOn: "2026-05-14" })).rejects.toThrow("The student has to agree after the result came out.");
-    await saveResult(db, a.owner, null, { ...result, consentOn: "2026-05-16" });
-    await saveResult(db, a.owner, null, { ...result, studentName: "Hidden", onWebsite: false });
+    const save = (values: object, actor = a.owner) => saveResult(db, actor, null, { ...result, ...values }, today);
+    await expect(save({})).rejects.toThrow("Write the date the student agreed.");
+    await expect(save({ consentOn: "2026-05-14" })).rejects.toThrow("The student has to agree after the result came out.");
+    await expect(save({ resultOn: "2026-12-26", onWebsite: false })).rejects.toMatchObject({ message: "The day the result came out can't be in the future.", field: "resultOn" });
+    await expect(save({ consentOn: "2026-12-26" })).rejects.toMatchObject({ message: "The day the student agreed can't be in the future.", field: "consentOn" });
+    await save({ consentOn: "2026-05-16" });
+    await save({ studentName: "Hidden", onWebsite: false });
     expect(await publicResults(db)).toEqual([{ studentName: "Asha", exam: "Class 10 board", score: "92%", resultOn: "2026-05-15" }]);
-    await expect(saveResult(db, a.manager, null, result)).rejects.toThrow("You don't have access to this.");
+    await expect(save({}, a.manager)).rejects.toThrow("You don't have access to this.");
   });
 });

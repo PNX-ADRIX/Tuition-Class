@@ -22,7 +22,7 @@ export type QuestionTopic = keyof typeof TOPIC_NAMES;
 
 export const STATUS: Record<EnquiryStatus, { label: string; tone: Tone }> = {
   new: { label: "New", tone: "pen" }, contacted: { label: "Called", tone: "calm" }, demo: { label: "Demo class", tone: "due" },
-  joined: { label: "Joined", tone: "good" }, lost: { label: "Lost", tone: "calm" },
+  joined: { label: "Joined", tone: "good" }, lost: { label: "Not joining", tone: "calm" },
 };
 export const MARK_NAMES: Record<AttendanceMark, string> = { present: "Present", late: "Late", absent: "Absent", leave: "Leave" };
 export const MARK_TONES: Record<AttendanceMark, Tone> = { present: "good", late: "due", absent: "bad", leave: "calm" };

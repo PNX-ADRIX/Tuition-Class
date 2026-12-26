@@ -10,8 +10,8 @@ import {
 
 export const editBranch = action({
   id: maybeId, name: needed("Write the branch's name.", 60), area: words(80), city: words(60), phone: words(40), active: tick,
-}, async ({ id: branchId, ...input }, { db, actor }) => {
-  await saveBranch(db, actor, branchId, input);
+}, async ({ id: branchId, ...input }, { db, actor, today }) => {
+  await saveBranch(db, actor, branchId, input, today);
   return { done: "Branch saved." };
 });
 

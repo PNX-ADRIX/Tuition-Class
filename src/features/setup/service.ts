@@ -7,6 +7,7 @@ import { tidyName } from "@/features/students/admission";
 import { createAccount, readPhone, resetPassword } from "@/lib/auth/accounts";
 import { NotFoundError, UserError } from "@/lib/errors";
 import { can, requireBranch, requirePermission, type Actor } from "@/lib/permissions";
+import { FULL_NUMBER, isFullNumber } from "@/lib/phone";
 
 /* ---------- Branches, rooms, subjects ---------- */
 
@@ -15,17 +16,26 @@ export type BranchDetails = { name: string; area: string; city: string; phone: s
 /** The branches this person works with. */
 export const listBranches = (db: Db, actor: Actor) => db.select().from(branches).where(ownBranch(actor, branches.id)).orderBy(asc(branches.name));
 
-export async function saveBranch(db: Db, actor: Actor, id: number | null, input: BranchDetails) {
+export async function saveBranch(db: Db, actor: Actor, id: number | null, input: BranchDetails, today: string) {
   requirePermission(actor, "setup");
   const values = { ...input, name: tidyName(input.name), area: input.area.trim(), city: input.city.trim(), phone: input.phone.trim() };
+  if (values.phone && !isFullNumber(values.phone)) throw new UserError(FULL_NUMBER, "phone");
   const [twin] = await db.select({ id: branches.id }).from(branches).where(and(sql`lower(${branches.name}) = lower(${values.name})`, id === null ? undefined : ne(branches.id, id)));
   if (twin) throw new UserError("There is already a branch with this name.", "name");
+  if (id !== null && !values.active) await requireNoBatches(db, id, today);
   const [row] = id === null
     ? await db.insert(branches).values(values).returning({ id: branches.id })
     : await db.update(branches).set(values).where(eq(branches.id, id)).returning({ id: branches.id });
   if (!row) throw new NotFoundError();
   await recordChange(db, actor, id === null ? "added branch" : "edited branch", "branch", row.id, { name: values.name });
   return row;
+}
+
+/** For closing a branch. One that is closed already can still be corrected. */
+async function requireNoBatches(db: Db, branchId: number, today: string) {
+  const left = await db.select({ name: batches.name }).from(batches).innerJoin(branches, eq(branches.id, batches.branchId))
+    .where(and(eq(branches.id, branchId), eq(branches.active, true), gte(batches.endsOn, today))).orderBy(asc(batches.name));
+  if (left.length) throw new UserError(`This branch still has ${left.map((batch) => batch.name).join(", ")}. It can be closed when its last batch has ended.`, "active");
 }
 
 export const listRooms = (db: Db, actor: Actor) =>

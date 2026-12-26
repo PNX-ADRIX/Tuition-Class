@@ -1,7 +1,9 @@
+import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { createEnquiry, enquiryCounts, getEnquiry, listEnquiries, logCall } from "@/features/enquiries/service";
-import { smallAcademy, type Academy } from "../helpers/academy";
+import { enquiries, enquiryNotes } from "@/db/schema";
+import { assignEnquiry, createEnquiry, enquiryCounts, eraseEnquiry, getEnquiry, listEnquiries, logCall } from "@/features/enquiries/service";
+import { addStudent, smallAcademy, type Academy } from "../helpers/academy";
 import { testDb } from "../helpers/db";
 import { addBranch, addPerson } from "../helpers/people";
 
@@ -35,6 +37,15 @@ describe("a new enquiry", () => {
     const saved = await getEnquiry(db, a.counsellor, first.id);
     expect(saved.notes[0].body).toContain("Is there a Sunday batch?");
   });
+  it("tidies the names, and finds the same child again whatever the spaces", async () => {
+    const first = await createEnquiry(db, a.counsellor, { ...asha(), studentName: " Asha   Verma ", parentName: "Sunita  Verma" }, today);
+    expect(await getEnquiry(db, a.counsellor, first.id)).toMatchObject({ studentName: "Asha Verma", parentName: "Sunita Verma" });
+    expect(await createEnquiry(db, a.counsellor, { ...asha(), studentName: "asha\tverma" }, today)).toEqual({ id: first.id, already: true });
+
+    // Names from before they were tidied.
+    await db.update(enquiries).set({ studentName: "Asha  Verma " }).where(eq(enquiries.id, first.id));
+    expect(await createEnquiry(db, a.counsellor, asha(), today)).toEqual({ id: first.id, already: true });
+  });
   it("starts fresh when the earlier one was lost", async () => {
     const first = await createEnquiry(db, a.counsellor, asha(), today);
     await logCall(db, a.counsellor, first.id, { note: "Too far", status: "lost", lostReason: "Too far", nextCallOn: null, demoOn: null }, today);
@@ -63,6 +74,11 @@ describe("following up", () => {
     const { id } = await createEnquiry(db, a.counsellor, asha(), today);
     const call = { note: "Spoke", nextCallOn: null, demoOn: null, lostReason: "" };
     await expect(logCall(db, a.counsellor, id, { ...call, status: "demo" }, today)).rejects.toThrow("Pick the demo class date.");
+    await expect(logCall(db, a.counsellor, id, { ...call, status: "demo", demoOn: "2026-12-24" }, today)).rejects.toMatchObject({ message: "The demo class can't be in the past.", field: "demoOn" });
+    await expect(logCall(db, a.counsellor, id, { ...call, status: "demo", demoOn: today }, today)).resolves.toBeUndefined();
+    // The day of an earlier demo class stays on the record, and isn't in the way of the next call.
+    await expect(logCall(db, a.counsellor, id, { ...call, status: "contacted", demoOn: today }, "2026-12-27")).resolves.toBeUndefined();
+    expect((await getEnquiry(db, a.counsellor, id)).demoOn).toBe(today);
     await expect(logCall(db, a.counsellor, id, { ...call, status: "lost" }, today)).rejects.toThrow("Write why they didn't join.");
   });
   it("stops asking for calls once an enquiry is lost", async () => {
@@ -74,6 +90,60 @@ describe("following up", () => {
     const { id } = await createEnquiry(db, a.counsellor, asha(), today);
     await expect(logCall(db, a.counsellor, id, { note: "x", status: "joined", nextCallOn: null, demoOn: null, lostReason: "" }, today))
       .rejects.toThrow("Use Admit to turn this enquiry into a student.");
+  });
+  it("doesn't undo what a colleague did while the call was being saved", async () => {
+    const { id } = await createEnquiry(db, a.counsellor, asha(), today);
+    const call = { note: "Sunita will think about it", status: "contacted" as const, nextCallOn: null, demoOn: null, lostReason: "" };
+    const meanwhile = (change: () => PromiseLike<unknown>): Db => Object.assign(Object.create(db), {
+      transaction: async (work: Parameters<Db["transaction"]>[0]) => { await change(); return db.transaction(work); },
+    });
+    const admitted = meanwhile(() => db.update(enquiries).set({ status: "joined" }).where(eq(enquiries.id, id)));
+    await expect(logCall(admitted, a.counsellor, id, call, today)).rejects.toThrow("This student has already joined.");
+
+    await db.update(enquiries).set({ status: "lost" }).where(eq(enquiries.id, id));
+    const removed = meanwhile(() => eraseEnquiry(db, a.owner, id));
+    await expect(logCall(removed, a.counsellor, id, call, today)).rejects.toThrow("This family's details were removed.");
+    expect(await getEnquiry(db, a.counsellor, id)).toMatchObject({ studentName: "Removed", status: "lost", notes: [] });
+  });
+});
+
+describe("a family that only asked and wants to be forgotten", () => {
+  const lose = (id: number) => logCall(db, a.counsellor, id, { note: "Too far for them", status: "lost", lostReason: "Too far", nextCallOn: null, demoOn: null }, today);
+
+  it("leaves nothing behind but a row without a name, which still counts", async () => {
+    const zoya = { ...asha(), studentName: "Zoya Fernandes", parentName: "Glenda Fernandes", phone: "9811122233", referredBy: "Rita Pinto", message: "Call Glenda after five" };
+    const { id } = await createEnquiry(db, a.counsellor, zoya, today);
+    await logCall(db, a.counsellor, id, { note: "Glenda will ask her husband", status: "lost", lostReason: "Glenda is moving to Goa", nextCallOn: null, demoOn: null }, today);
+    const counts = await enquiryCounts(db, a.counsellor, today);
+    await eraseEnquiry(db, a.owner, id);
+
+    const everything = JSON.stringify([await db.select().from(enquiries), await db.select().from(enquiryNotes)]);
+    expect(everything).not.toMatch(/zoya|glenda|fernandes|rita|pinto|9811122233|husband|after five/i);
+    expect(await getEnquiry(db, a.counsellor, id)).toMatchObject({ studentName: "Removed", status: "lost", source: "walk-in", classLevel: "Class 10", createdOn: today, notes: [] });
+    expect(await enquiryCounts(db, a.counsellor, today)).toEqual(counts);
+  });
+  it("is done by the owner, after the family said no, and never for one that joined", async () => {
+    const { id } = await createEnquiry(db, a.counsellor, asha(), today);
+    await expect(eraseEnquiry(db, a.owner, id)).rejects.toThrow("Mark it as not joining first.");
+    await lose(id);
+    await expect(eraseEnquiry(db, a.manager, id)).rejects.toThrow("You don't have access to this.");
+    const { student } = await addStudent(db, a);
+    await db.update(enquiries).set({ status: "joined", studentId: student.id }).where(eq(enquiries.id, id));
+    await expect(eraseEnquiry(db, a.owner, id)).rejects.toThrow("This family has joined. Remove the student's details instead.");
+    expect((await getEnquiry(db, a.counsellor, id)).studentName).toBe("Asha Verma");
+  });
+  it("can't be called or given to someone afterwards, and asking again starts fresh", async () => {
+    const { id } = await createEnquiry(db, a.counsellor, asha(), today);
+    await lose(id);
+    await eraseEnquiry(db, a.owner, id);
+    await expect(logCall(db, a.counsellor, id, { note: "Hello", status: "contacted", lostReason: "", nextCallOn: null, demoOn: null }, today)).rejects.toThrow("This family's details were removed.");
+    await expect(assignEnquiry(db, a.counsellor, id, a.counsellor.id)).rejects.toThrow("This family's details were removed.");
+
+    const find = async (search: string) => (await listEnquiries(db, a.counsellor, { view: "all", search }, today)).map((row) => [row.id, row.studentName, row.phone]);
+    expect([await find("98765 43210"), await find("Verma")]).toEqual([[], []]);
+    expect(await find("removed")).toEqual([[id, "Removed", ""]]);
+    expect(await listEnquiries(db, a.counsellor, { view: "due" }, today)).toEqual([]);
+    expect(await createEnquiry(db, null, asha(), today)).toMatchObject({ already: false });
   });
 });
 
@@ -92,7 +162,7 @@ describe("the list", () => {
   it("finds a person by part of a name or number", async () => {
     await createEnquiry(db, a.counsellor, asha(), today);
     expect(await listEnquiries(db, a.counsellor, { view: "all", search: "ash" }, today)).toHaveLength(1);
-    expect(await listEnquiries(db, a.counsellor, { view: "all", search: "98765 43" }, today)).toHaveLength(1);
+    for (const search of ["98765 43", "+91 98765 43210", "098765", "98765-432"]) expect(await listEnquiries(db, a.counsellor, { view: "all", search }, today), search).toHaveLength(1);
     expect(await listEnquiries(db, a.counsellor, { view: "all", search: "100%" }, today)).toHaveLength(0);
   });
   it("stays inside the person's branch", async () => {

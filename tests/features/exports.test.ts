@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { saveAttendance } from "@/features/attendance/service";
+import { createEnquiry, eraseEnquiry, logCall } from "@/features/enquiries/service";
 import { attendanceSheets, collectionSheets, dueSheets, everythingSheets, studentRecordSheets, studentSheets } from "@/features/exports/service";
 import { recordPayment } from "@/features/fees/service";
 import { readExcel, toExcel, type Sheet } from "@/lib/excel";
@@ -54,6 +55,16 @@ describe("Excel files", () => {
     const sheets = await studentRecordSheets(db, a.owner, s.student.id, today);
     expect(sheets.map((sheet) => sheet.name)).toEqual(["Details", "Parents", "Consent", "Batches", "Attendance", "Marks", "Fees", "Receipts", "Messages", "Questions"]);
     expect(await open(sheets)).toContainEqual({ Detail: "Name", Value: "Asha" });
+  });
+  it("say where an enquiry stands in the office's own words", async () => {
+    const { id } = await createEnquiry(db, a.counsellor, { branchId: a.branch.id, studentName: "Ravi", parentName: "Meena", phone: "9876500021", classLevel: "Class 9", courseId: null, source: "phone", referredBy: "", message: "" }, today);
+    await logCall(db, a.counsellor, id, { note: "", status: "lost", lostReason: "Too far", nextCallOn: null, demoOn: null }, today);
+    const list = async () => open((await everythingSheets(db, a.owner)).filter((sheet) => sheet.name === "Enquiries"));
+    expect(await list()).toContainEqual(expect.objectContaining({ Student: "Ravi", Status: "Not joining", "Why not": "Too far" }));
+
+    await eraseEnquiry(db, a.owner, id);
+    expect(await list()).toEqual([expect.objectContaining({ Student: "Removed", Class: "Class 9", Status: "Not joining" })]);
+    expect(JSON.stringify(await list())).not.toMatch(/Ravi|Meena|9876500021|Too far/);
   });
   it("hold the whole academy, without a single password", async () => {
     const sheets = await everythingSheets(db, a.owner);

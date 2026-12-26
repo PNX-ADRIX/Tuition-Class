@@ -66,10 +66,11 @@ export function formatDate(date: string): string {
   return `${day} ${MONTHS[month - 1]} ${year}`;
 }
 
-/** "Fri, 25 Dec" */
-export function formatDayShort(date: string): string {
-  const [, month, day] = date.split("-").map(Number);
-  return `${WEEKDAYS[weekdayOf(date) - 1].slice(0, 3)}, ${day} ${MONTHS[month - 1]}`;
+/** "Fri, 25 Dec". Given today, a day in another year also gets its year: "Mon, 4 Jan 2027". */
+export function formatDayShort(date: string, today = date): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const short = `${WEEKDAYS[weekdayOf(date) - 1].slice(0, 3)}, ${day} ${MONTHS[month - 1]}`;
+  return date.slice(0, 4) === today.slice(0, 4) ? short : `${short} ${year}`;
 }
 
 /** "December 2026" from "2026-12" or a full date. */

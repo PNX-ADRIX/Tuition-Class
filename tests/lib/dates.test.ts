@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  addDays, addMonths, daysBetween, financialYear, formatDate, formatTime, isDate, isTime, overlaps, todayInIndia, weekdayOf,
+  addDays, addMonths, daysBetween, financialYear, formatDate, formatDayShort, formatTime, isDate, isTime, overlaps, todayInIndia, weekdayOf,
 } from "@/lib/dates";
 
 describe("dates in India", () => {
@@ -26,6 +26,11 @@ describe("dates in India", () => {
     expect(formatDate("2026-12-05")).toBe("5 Dec 2026");
     expect(formatTime("16:30")).toBe("4:30 pm");
     expect(formatTime("00:05")).toBe("12:05 am");
+  });
+  it("writes the year after a short date only when it isn't this year", () => {
+    expect(formatDayShort("2026-12-25")).toBe("Fri, 25 Dec");
+    expect(formatDayShort("2026-12-28", "2026-12-25")).toBe("Mon, 28 Dec");
+    expect(formatDayShort("2027-01-04", "2026-12-25")).toBe("Mon, 4 Jan 2027");
   });
   it("knows a real date and time from a broken one", () => {
     expect(isDate("2026-02-30")).toBe(false);

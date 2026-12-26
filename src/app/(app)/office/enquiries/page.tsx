@@ -45,7 +45,7 @@ export default async function EnquiriesPage({ searchParams }: PageProps<"/office
               return (
                 <Row key={row.id}>
                   <Cell><RowLink href={`/office/enquiries/${row.id}`}>{row.studentName}</RowLink><span className="block text-soft">{row.courseName ?? row.classLevel}</span></Cell>
-                  <Cell><span className="block">{row.parentName}</span><PhoneLink phone={row.phone} /></Cell>
+                  <Cell><span className="block">{row.parentName}</span>{row.phone && <PhoneLink phone={row.phone} />}</Cell>
                   <Cell className={late ? "font-medium text-bad" : "text-soft"} label={calls ? "Call on" : undefined}>
                     {!calls ? formatDate(row.createdOn) : row.nextCallOn === null ? "No date" : row.nextCallOn === today ? "Today" : formatDayShort(row.nextCallOn)}
                     {row.assignedName && <span className="block font-normal text-soft">{row.assignedName}</span>}

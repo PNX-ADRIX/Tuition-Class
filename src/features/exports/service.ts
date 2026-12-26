@@ -11,7 +11,7 @@ import { collectedBetween, feesDue, planBalances, studentFees } from "@/features
 import { getStudent, listStudents, type StudentFilter } from "@/features/students/service";
 import { addDays, addMonths, formatDate, formatTime } from "@/lib/dates";
 import { makeSheet, type Sheet } from "@/lib/excel";
-import { MARK_NAMES, METHOD_NAMES } from "@/lib/labels";
+import { MARK_NAMES, METHOD_NAMES, STATUS } from "@/lib/labels";
 import { can, requirePermission, type Actor } from "@/lib/permissions";
 
 /* Excel files for the office. Each checks who is asking, like the screens do. */
@@ -201,7 +201,7 @@ export async function everythingSheets(db: Db, actor: Actor): Promise<Sheet[]> {
     makeSheet("Marks", scores, [...who, { header: "Test", width: 24, value: (r) => r.test }, { header: "Date", kind: "date", value: (r) => r.heldOn }, { header: "Batch", width: 26, value: (r) => r.batchName }, { header: "Subject", value: (r) => r.subject }, { header: "Marks", kind: "number", value: (r) => r.score }, { header: "Out of", kind: "number", value: (r) => r.max }]),
     makeSheet("Enquiries", asked, [
       { header: "Student", width: 26, value: (r) => r.name }, { header: "Parent", width: 24, value: (r) => r.parentName }, { header: "Mobile", value: (r) => r.phone }, { header: "Class", value: (r) => r.classLevel },
-      { header: "From", value: (r) => r.source }, { header: "Status", value: (r) => r.status }, { header: "Date", kind: "date", value: (r) => r.createdOn }, { header: "Why not", width: 28, value: (r) => r.lostReason }]),
+      { header: "From", value: (r) => r.source }, { header: "Status", value: (r) => STATUS[r.status].label }, { header: "Date", kind: "date", value: (r) => r.createdOn }, { header: "Why not", width: 28, value: (r) => r.lostReason }]),
     makeSheet("Staff", staff, [{ header: "Name", width: 26, value: (r) => r.name }, { header: "Role", value: (r) => r.role }, { header: "Mobile", value: (r) => r.phone }, { header: "Branch", value: (r) => r.branchName }, { header: "Active", value: (r) => (r.active ? "Yes" : "No") }]),
     makeSheet("History", history, [
       { header: "When", width: 24, value: (r) => r.at.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) }, { header: "Who", width: 24, value: (r) => r.who },
