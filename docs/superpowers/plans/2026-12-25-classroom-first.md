@@ -37,50 +37,50 @@ Each line has its test in the task that owns the code (5, 2, 5, 1, 9).
 - [x] `src/db/schema.ts`, `src/db/client.ts` (`getDb()`), `drizzle/` migrations, `tests/helpers/db.ts` (`testDb()`)
 - [x] `src/lib/auth/*`: `hashPassword`, `verifyPassword`, `signIn`, `readSession`, `endSession`, `changePassword`
 - [x] `src/lib/permissions.ts`: `can(role, permission)`
-- [ ] Sign-in page, change-password page, staff shell
+- [x] Sign-in page, change-password page, staff shell
 
 ### 2. Enquiries
 - [x] `createEnquiry`, `updateEnquiry`, `addNote`, `listEnquiries`, `followUpsDue`
-- [ ] Public endpoint `POST /api/enquiries` with a spam trap and a limit per phone number
-- [ ] Screens: list, one enquiry with its history, new enquiry
+- [x] Public booking form with a spam trap and a limit per phone number (a server action, so no `POST /api/enquiries` was needed)
+- [x] Screens: list, one enquiry with its history, new enquiry
 
 ### 3. Courses, batches, timetable
 - [x] `findClashes(candidate, existing)` for teacher, room and batch
 - [x] `addSlot`, `removeSlot`, `classesOn(db, filter)`, `cancelClass`, `addExtraClass`
-- [ ] Screens: courses, batches, one batch, weekly timetable, rooms
+- [x] Screens: courses, batches, one batch, weekly timetable, rooms
 
 ### 4. Admissions and students
 - [x] `admitStudent` in one transaction: student, parent login (reused for brothers and sisters), consent, enrolment, fee plan, enquiry marked joined
 - [x] `moveToBatch`, `markLeft`, `studentsFor(actor)`
-- [ ] Screens: admission form, student list, student page
+- [x] Screens: admission form, student list, student page
 
 ### 5. Attendance and messages
 - [x] `saveAttendance`, `attendanceSummary`, message written on absence and withdrawn on correction (review focus 3)
 - [x] `queueMessage`, `markSent`, `whatsappLink`
-- [ ] Screens: today's classes, mark attendance, messages waiting
+- [x] Screens: today's classes, mark attendance, messages waiting
 
 ### 6. Fees
 - [x] `buildLedger`, `refundOnLeaving`, `gstInside`, `remindersFor`
 - [x] `recordPayment` with a locked plan and ordered receipt numbers (review focus 1), `cancelPayment`, `addCharge`, `giveDiscount`, `recordRefund`
 - [x] UPI claims: `claimPayment`, `confirmClaim`, `rejectClaim`
-- [ ] Screens: fees due, student fees, receipt for printing, claims to confirm
+- [x] Screens: fees due, student fees, receipt for printing, claims to confirm
 
 ### 7. Tests and marks
 - [x] `createExam`, `saveMarks`, `publishExam`, `resultsFor(student)`
-- [ ] Screens: tests, marks entry
+- [x] Screens: tests, marks entry
 
 ### 8. Notices, questions, family screens
 - [x] `childrenOf(actor)` and the not-found rule (review focus 2)
-- [ ] Screens: home, timetable, attendance, marks, fees, notices, ask the office
+- [x] Screens: home, timetable, attendance, marks, fees, notices, ask the office
 
 ### 9. Owner, reports, set-up
-- [ ] `ownerNumbers(db, filter)`; dashboard
+- [x] `ownerNumbers(db, filter)`; dashboard
 - [x] Excel import with a preview (review focus 5) and exports
-- [ ] Staff accounts, settings, rooms and branches, website details
+- [x] Staff accounts, settings, rooms and branches, website details
 
 ### 10. Public website
 - [ ] Design skill run: copy, plan, deal, build, checks, `GATE: PASS`
 
 ### 11. Finish
-- [ ] Browser walk-through as each role, on a computer and a phone width
+- [x] Browser walk-through as each role, on a computer and a phone width
 - [ ] Self-review of the whole change, README, final push

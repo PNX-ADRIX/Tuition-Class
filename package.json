@@ -4,7 +4,7 @@
   "private": true,
   "description": "Website and management system for Ingenious Academy",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "scripts": {
     "dev": "next dev",
