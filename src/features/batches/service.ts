@@ -3,7 +3,7 @@ import type { Db } from "@/db/client";
 import { ownBranch } from "@/db/filters";
 import { batches, branches, courses, enrolments, slots, students, users } from "@/db/schema";
 import { recordChange } from "@/features/changes";
-import { clashesWithNewDates } from "@/features/timetable/service";
+import { changeTimetable, clashesWithNewDates } from "@/features/timetable/service";
 import { NotFoundError, UserError } from "@/lib/errors";
 import { requireBranch, requirePermission, type Actor } from "@/lib/permissions";
 import { ownBatches } from "./access";
@@ -72,6 +72,8 @@ export async function getBatch(db: Db, actor: Actor, id: number, today: string) 
   return { ...batch, view, students: members };
 }
 
+const PAST_END = "This date is in the past. Pick today or later.";
+
 export type BatchDetails = { branchId: number; courseId: number; name: string; seats: number; startsOn: string; endsOn: string };
 
 export async function saveBatch(db: Db, actor: Actor, id: number | null, input: BatchDetails, today = input.startsOn) {
@@ -79,13 +81,14 @@ export async function saveBatch(db: Db, actor: Actor, id: number | null, input: 
   requireBranch(actor, input.branchId);
   if (input.endsOn <= input.startsOn) throw new UserError("The batch must end after it starts.", "endsOn");
   const name = input.name.trim();
-  return db.transaction(async (tx) => {
+  return changeTimetable(db, async (tx) => {
     const [course] = await tx.select({ id: courses.id }).from(courses).where(eq(courses.id, input.courseId));
     if (!course) throw new UserError("Pick a course.", "courseId");
     const [twin] = await tx.select({ id: batches.id }).from(batches)
       .where(and(eq(batches.branchId, input.branchId), sql`lower(${batches.name}) = lower(${name})`, id === null ? undefined : ne(batches.id, id)));
     if (twin) throw new UserError("This branch already has a batch with this name.", "name");
     if (id === null) {
+      if (input.endsOn < today) throw new UserError(PAST_END, "endsOn");
       const [row] = await tx.insert(batches).values({ ...input, name }).returning({ id: batches.id });
       await recordChange(tx, actor, "added batch", "batch", row.id, { name });
       return row;
@@ -94,13 +97,17 @@ export async function saveBatch(db: Db, actor: Actor, id: number | null, input: 
     if (!before) throw new NotFoundError();
     requireBranch(actor, before.branchId);
     if (before.branchId !== input.branchId) throw new UserError("A batch can't move to another branch. Make a new batch there.", "branchId");
+    // Once a batch has finished any date is fine, so a wrong one can still be put right.
+    if (input.endsOn < today && before.endsOn >= today) throw new UserError(PAST_END, "endsOn");
     const [open] = await tx.select({ n: count() }).from(enrolments).where(and(eq(enrolments.batchId, id), isNull(enrolments.leftOn)));
     if (input.seats < open.n) throw new UserError(`${open.n} students are already in this batch.`, "seats");
     const [ever] = await tx.select({ n: count() }).from(enrolments).where(eq(enrolments.batchId, id));
     if (before.courseId !== input.courseId && ever.n > 0) throw new UserError("Students have joined this batch, so its course can't change.", "courseId");
-    const clashes = await clashesWithNewDates(tx, id, input, today);
-    if (clashes.length) throw new UserError(clashes.join(" "), "endsOn");
     await tx.update(batches).set({ ...input, name }).where(eq(batches.id, id));
+    if (before.startsOn !== input.startsOn || before.endsOn !== input.endsOn) {
+      const clashes = await clashesWithNewDates(tx, id, input, today);
+      if (clashes.length) throw new UserError(clashes.join(" "), "endsOn");
+    }
     await recordChange(tx, actor, "edited batch", "batch", id, { name, seats: input.seats, startsOn: input.startsOn, endsOn: input.endsOn });
     return { id };
   });

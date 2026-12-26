@@ -1,4 +1,4 @@
-import { and, asc, between, eq, gte, inArray, isNull, lte, ne, or } from "drizzle-orm";
+import { and, asc, between, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { batches, classes, courses, rooms, slots, subjects, users } from "@/db/schema";
 import { addDays, isTime, weekdayOf } from "@/lib/dates";
@@ -120,6 +120,15 @@ export async function classRow(db: Db, day: DayClass): Promise<number> {
   return row.id;
 }
 
+/** Clashes are looked for in the whole academy, so the next person waits until this change is checked and saved. */
+export function changeTimetable<T>(db: Db, change: (tx: Db) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    // The number means nothing. It only has to be the same for everyone.
+    await tx.execute(sql`select pg_advisory_xact_lock(1)`);
+    return change(tx);
+  });
+}
+
 /* ---------- Changes to the weekly timetable ---------- */
 
 export type NewSlot = {
@@ -127,13 +136,16 @@ export type NewSlot = {
 };
 
 export async function addSlot(db: Db, actor: Actor, input: NewSlot, today: string) {
-  const { batch, booking } = await checkBooking(db, actor, input);
-  const from = today > batch.startsOn ? today : batch.startsOn;
-  if (from > batch.endsOn) throw new UserError("This batch has ended.");
+  return changeTimetable(db, async (tx) => {
+    const { batch, booking } = await checkBooking(tx, actor, input);
+    const from = today > batch.startsOn ? today : batch.startsOn;
+    if (from > batch.endsOn) throw new UserError("This batch has ended.");
 
-  refuseClashes(await weeklyClashes(db, booking, { weekday: input.weekday, from, to: batch.endsOn }));
-  const [row] = await db.insert(slots).values({ ...input, fromDate: from }).returning({ id: slots.id });
-  return row;
+    refuseClashes(await weeklyClashes(tx, booking, { weekday: input.weekday, from, to: batch.endsOn }));
+    const [row] = await tx.insert(slots).values({ ...input, fromDate: from }).returning({ id: slots.id });
+    refuseClashes(await clashesOnDates(tx, { from, to: batch.endsOn }, (c) => c.slotId === row.id));
+    return row;
+  });
 }
 
 /** Compares a weekly class with every other one that runs on that weekday between two dates. */
@@ -150,17 +162,26 @@ async function weeklyClashes(db: Db, booking: Booking, when: { weekday: number; 
   return findClashes(booking, others.map((entry) => shared(entry.slot, entry)));
 }
 
-/** A batch that runs longer may meet another batch that was planned after it. */
+/** Extra classes and stand-in teachers are on single dates, so this goes day by day. Two plain weekly classes are left to weeklyClashes. */
+async function clashesOnDates(db: Db, range: { from: string; to: string }, mine: (c: DayClass) => boolean): Promise<string[]> {
+  const days = (await classesBetween(db, range)).filter((c) => c.status !== "cancelled");
+  return days.filter(mine).flatMap((own) => findClashes(own, days
+    .filter((other) => other.date === own.date && !mine(other) && (own.classId !== null || other.classId !== null))
+    .map((other) => ({ ...other, onlyOn: other.date }))));
+}
+
+/** A batch that runs longer may meet another batch that was planned after it. Call this once the new dates are saved, and undo them if anything comes back. */
 export async function clashesWithNewDates(db: Db, batchId: number, dates: { startsOn: string; endsOn: string }, today: string): Promise<string[]> {
   const from = today > dates.startsOn ? today : dates.startsOn;
+  if (from > dates.endsOn) return [];
   const own = await db.select({ slot: slots, ...names }).from(slots)
     .innerJoin(batches, eq(batches.id, slots.batchId)).innerJoin(courses, eq(courses.id, batches.courseId))
     .innerJoin(subjects, eq(subjects.id, slots.subjectId)).innerJoin(users, eq(users.id, slots.teacherId))
     .leftJoin(rooms, eq(rooms.id, slots.roomId))
     .where(and(eq(slots.batchId, batchId), isNull(slots.toDate)));
-  const found = await Promise.all(own.map((entry) =>
-    weeklyClashes(db, shared(entry.slot, entry), { weekday: entry.slot.weekday, from, to: dates.endsOn }, batchId)));
-  return found.flat();
+  const weekly = (await Promise.all(own.map((entry) =>
+    weeklyClashes(db, shared(entry.slot, entry), { weekday: entry.slot.weekday, from, to: dates.endsOn }, batchId)))).flat();
+  return weekly.length ? weekly : clashesOnDates(db, { from, to: dates.endsOn }, (c) => c.batchId === batchId);
 }
 
 /** Stops a weekly class from today. Earlier days stay in the records. */
@@ -202,44 +223,58 @@ function refuseClashes(clashes: string[]) {
 /* ---------- Changes to one date ---------- */
 
 type OneClass = { date: string; key: string };
+const HELD = "Attendance is already saved for this class.";
 
 async function findForChange(db: Db, actor: Actor, { date, key }: OneClass): Promise<DayClass> {
   requirePermission(actor, "batches.edit");
   const day = await findClass(db, date, key);
   if (!day) throw new NotFoundError();
   requireBranch(actor, day.branchId);
-  if (day.status === "held") throw new UserError("Attendance is already saved for this class.");
+  if (day.status === "held") throw new UserError(HELD);
   return day;
+}
+
+/** The teacher may have saved the register after this class was read, so it's asked again while saving. */
+async function saveChange(db: Db, day: DayClass, values: Partial<typeof classes.$inferInsert>): Promise<number> {
+  const id = await classRow(db, day);
+  const [row] = await db.update(classes).set(values).where(and(eq(classes.id, id), ne(classes.status, "held"))).returning({ id: classes.id });
+  if (!row) throw new UserError(HELD);
+  return id;
 }
 
 export async function cancelClass(db: Db, actor: Actor, input: OneClass & { reason: string }) {
   const day = await findForChange(db, actor, input);
   if (!input.reason.trim()) throw new UserError("Write why the class is cancelled.", "reason");
-  const id = await classRow(db, day);
-  await db.update(classes).set({ status: "cancelled", cancelReason: input.reason.trim() }).where(eq(classes.id, id));
-  return { ...day, classId: id };
+  return { ...day, classId: await saveChange(db, day, { status: "cancelled", cancelReason: input.reason.trim() }) };
 }
 
 export async function restoreClass(db: Db, actor: Actor, input: OneClass) {
-  const day = await findForChange(db, actor, input);
-  if (day.classId) await db.update(classes).set({ status: "planned", cancelReason: "" }).where(eq(classes.id, day.classId));
+  await changeTimetable(db, async (tx) => {
+    const day = await findForChange(tx, actor, input);
+    // An extra class at this very time took the free place. It wasn't planned to sit together with this one.
+    refuseClashes(findClashes(day, await othersOn(tx, input.date, input.key), (other) => !other.extra));
+    if (day.classId) await saveChange(tx, day, { status: "planned", cancelReason: "" });
+  });
 }
 
 export async function setTeacherForDay(db: Db, actor: Actor, input: OneClass & { teacherId: number }) {
-  const day = await findForChange(db, actor, input);
-  const { booking } = await checkBooking(db, actor, { ...day, teacherId: input.teacherId });
-  refuseClashes(findClashes(booking, await othersOn(db, input.date, input.key)));
-  const id = await classRow(db, day);
-  await db.update(classes).set({ teacherId: input.teacherId }).where(eq(classes.id, id));
+  await changeTimetable(db, async (tx) => {
+    const day = await findForChange(tx, actor, input);
+    const { booking } = await checkBooking(tx, actor, { ...day, teacherId: input.teacherId });
+    refuseClashes(findClashes(booking, await othersOn(tx, input.date, input.key)));
+    await saveChange(tx, day, { teacherId: input.teacherId });
+  });
 }
 
 export async function addExtraClass(db: Db, actor: Actor, input: Omit<NewSlot, "weekday"> & { date: string }) {
-  const { batch, booking } = await checkBooking(db, actor, input);
-  if (input.date < batch.startsOn || input.date > batch.endsOn) throw new UserError("Pick a date while this batch is running.", "date");
-  refuseClashes(findClashes(booking, await othersOn(db, input.date)));
-  const { date, ...values } = input;
-  const [row] = await db.insert(classes).values({ ...values, onDate: date, slotId: null }).returning({ id: classes.id });
-  return { key: `x${row.id}` };
+  return changeTimetable(db, async (tx) => {
+    const { batch, booking } = await checkBooking(tx, actor, input);
+    if (input.date < batch.startsOn || input.date > batch.endsOn) throw new UserError("Pick a date while this batch is running.", "date");
+    refuseClashes(findClashes(booking, await othersOn(tx, input.date)));
+    const { date, ...values } = input;
+    const [row] = await tx.insert(classes).values({ ...values, onDate: date, slotId: null }).returning({ id: classes.id });
+    return { key: `x${row.id}` };
+  });
 }
 
 async function othersOn(db: Db, date: string, exceptKey?: string) {

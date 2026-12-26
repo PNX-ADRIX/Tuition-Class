@@ -1,4 +1,4 @@
-import { and, asc, between, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, between, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { attendance, batches, classes, messages, subjects, type AttendanceMark } from "@/db/schema";
 import { studentsOn } from "@/features/batches/members";
@@ -22,9 +22,11 @@ async function findOwnClass(db: Db, actor: Actor, ref: ClassRef): Promise<DayCla
   return day;
 }
 
+const CANCELLED = "This class was cancelled.";
+
 /** Why the marks can't be saved now, or null when they can. */
 function lockedBecause(actor: Actor, day: DayClass, today: string): string | null {
-  if (day.status === "cancelled") return "This class was cancelled.";
+  if (day.status === "cancelled") return CANCELLED;
   if (day.date > today) return "This class hasn't happened yet.";
   if (!can(actor, "attendance.anyDay") && today > addDays(day.date, 1)) return "Ask a manager to change attendance after the next day.";
   return null;
@@ -56,8 +58,11 @@ export async function saveAttendance(db: Db, actor: Actor, input: Register, toda
     if (missing) throw new UserError(`Mark every student first. ${missing} ${missing === 1 ? "is" : "are"} left.`);
 
     const classId = await classRow(tx, day);
+    // The office may have cancelled it after it was read here, so it's asked again while saving.
+    const [held] = await tx.update(classes).set({ status: "held", topic: input.topic.trim() })
+      .where(and(eq(classes.id, classId), ne(classes.status, "cancelled"))).returning({ id: classes.id });
+    if (!held) throw new UserError(CANCELLED);
     const before = new Map((await tx.select().from(attendance).where(eq(attendance.classId, classId))).map((row) => [row.studentId, row.mark]));
-    await tx.update(classes).set({ status: "held", topic: input.topic.trim() }).where(eq(classes.id, classId));
     if (people.length) {
       await tx.insert(attendance)
         .values(people.map((person) => ({ classId, studentId: person.id, mark: input.marks[person.id], markedBy: actor.id })))
@@ -113,7 +118,7 @@ export function summarise(marks: AttendanceMark[]): AttendanceSummary {
 }
 
 export async function attendanceFor(db: Db, actor: Actor, studentId: number, range: { from: string; to: string }) {
-  await requireStaffOrFamily(db, actor, "students.view", studentId);
+  await requireStaffOrFamily(db, actor, "attendance.mark", studentId);
   const days = await db.select({
     date: classes.onDate, startTime: classes.startTime, subjectName: subjects.name, batchName: batches.name, topic: classes.topic, mark: attendance.mark,
   })

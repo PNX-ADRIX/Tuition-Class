@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { enrolments, settings } from "@/db/schema";
+import { attendance, classes, enrolments, settings } from "@/db/schema";
 import { attendanceFor, registerFor, saveAttendance, summarise } from "@/features/attendance/service";
 import { listMessages, markSent } from "@/features/messages/service";
 import { cancelClass, classesBetween } from "@/features/timetable/service";
@@ -99,14 +99,34 @@ describe("a student's attendance", () => {
     expect(history.summary).toMatchObject({ absent: 1, percent: 0 });
     expect(history.days).toEqual([expect.objectContaining({ date: friday, mark: "absent", subjectName: a.subject.name })]);
   });
-  it("opens for the family and the branch, not for another family", async () => {
+  it("opens for the family and for staff who take attendance, not for another family or the front desk", async () => {
     const range = { from: "2026-12-01", to: "2026-12-31" };
-    await expect(attendanceFor(db, rohan.parent, asha.student.id, range)).rejects.toThrow("Not found");
-    await expect(attendanceFor(db, a.manager, asha.student.id, range)).resolves.toBeTruthy();
+    for (const actor of [asha.parent, asha.login, a.teacher, a.manager, a.owner]) await expect(attendanceFor(db, actor, asha.student.id, range), actor.role).resolves.toBeTruthy();
+    for (const actor of [rohan.parent, a.counsellor, a.accountant]) await expect(attendanceFor(db, actor, asha.student.id, range), actor.role).rejects.toThrow("Not found");
   });
   it("shows the day's list with how many were there", async () => {
     await save(a.teacher, { [asha.student.id]: "absent" });
     const [day] = await classesBetween(db, { from: friday, to: friday, batchIds: [a.batch.id] });
     expect(day.status).toBe("held");
+  });
+});
+
+describe("cancelling a class while its register is being saved", () => {
+  const meet = async (forRegister: Db) => {
+    const answers = await Promise.allSettled([
+      cancelClass(db, a.manager, { date: friday, key: key(), reason: "Power cut" }),
+      saveAttendance(forRegister, a.teacher, { date: friday, key: key(), topic: "", marks: { [asha.student.id]: "present", [rohan.student.id]: "absent" } }, friday),
+    ]);
+    const [row] = await db.select().from(classes).where(eq(classes.slotId, a.slot.id));
+    const marks = await db.select().from(attendance).where(eq(attendance.classId, row.id));
+    return [...answers.map((answer) => (answer.status === "rejected" ? (answer.reason as Error).message : "saved")), row.status, marks.length];
+  };
+  it("is refused once the register is in", async () => {
+    expect(await meet(db)).toEqual(["Attendance is already saved for this class.", "saved", "held", 2]);
+  });
+  it("closes the register once the class is off", async () => {
+    // The built-in database runs one transaction at a time. Without one, the two meet halfway, as they can on a server.
+    const halfway: Db = Object.assign(Object.create(db), { transaction: (run: (tx: Db) => unknown) => run(db) });
+    expect(await meet(halfway)).toEqual(["saved", "This class was cancelled.", "cancelled", 0]);
   });
 });

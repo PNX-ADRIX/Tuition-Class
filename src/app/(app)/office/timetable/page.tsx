@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listBatches } from "@/features/batches/service";
-import { timetableChoices } from "@/features/setup/service";
+import { listBranches, timetableChoices } from "@/features/setup/service";
 import { classHref, DayList } from "@/features/timetable/day-list";
 import { LessonPopup } from "@/features/timetable/lesson-form";
 import { classesBetween } from "@/features/timetable/service";
@@ -21,16 +21,21 @@ export default async function TimetablePage({ searchParams }: PageProps<"/office
   const asked = one(query.week);
   const shown = isDate(asked) ? asked : today;
   const monday = addDays(shown, 1 - weekdayOf(shown));
-  const [batches, choices] = await Promise.all([listBatches(db, actor, { view: "running" }, today), timetableChoices(db, actor)]);
-  const batch = batches.find((row) => String(row.id) === one(query.batch));
+  const [allBranches, batches, choices] = await Promise.all([
+    actor.role === "owner" ? listBranches(db, actor) : [], listBatches(db, actor, { view: "running" }, today), timetableChoices(db, actor),
+  ]);
+  const branches = allBranches.filter((row) => row.active);
+  const branch = branches.find((row) => String(row.id) === one(query.branch));
+  const shownBatches = batches.filter((row) => !branch || row.branchId === branch.id);
+  const batch = shownBatches.find((row) => String(row.id) === one(query.batch));
   const teacher = choices.teachers.find((row) => String(row.id) === one(query.teacher));
   const classes = await classesBetween(db, {
-    from: monday, to: addDays(monday, 6), branchId: actor.role === "owner" ? undefined : actor.branchId ?? 0,
+    from: monday, to: addDays(monday, 6), branchId: actor.role === "owner" ? branch?.id : actor.branchId ?? 0,
     teacherId: actor.role === "teacher" ? actor.id : teacher?.id, batchIds: batch ? [batch.id] : undefined,
   });
   const now = { today, time: timeInIndia() };
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((date) => ({ date, classes: classes.filter((day) => day.date === date) }));
-  const link = (week: string) => `/office/timetable?${new URLSearchParams({ week, ...(batch && { batch: String(batch.id) }), ...(teacher && { teacher: String(teacher.id) }) })}`;
+  const link = (week: string) => `/office/timetable?${new URLSearchParams({ week, ...(branch && { branch: String(branch.id) }), ...(batch && { batch: String(batch.id) }), ...(teacher && { teacher: String(teacher.id) }) })}`;
 
   return (
     <>
@@ -46,7 +51,8 @@ export default async function TimetablePage({ searchParams }: PageProps<"/office
         <LinkButton href={link(addDays(monday, -7))} look="plain" size="sm">Week before</LinkButton>
         <LinkButton href={link(today)} look="plain" size="sm">This week</LinkButton>
         <LinkButton href={link(addDays(monday, 7))} look="plain" size="sm">Next week</LinkButton>
-        <Filter label="Batch" name="batch" empty="All batches" options={batches.map((row) => ({ value: row.id, label: row.name }))} />
+        {branches.length > 1 && <Filter label="Branch" name="branch" empty="All branches" options={branches.map((row) => ({ value: row.id, label: row.name }))} />}
+        <Filter label="Batch" name="batch" empty="All batches" options={shownBatches.map((row) => ({ value: row.id, label: row.name }))} />
         {choices.teachers.length > 0 && <Filter label="Teacher" name="teacher" empty="All teachers" options={choices.teachers.map((row) => ({ value: row.id, label: row.name }))} />}
       </div>
 

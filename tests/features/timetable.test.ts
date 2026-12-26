@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { batches, classes } from "@/db/schema";
+import { saveBatch } from "@/features/batches/service";
 import { addExtraClass, addSlot, cancelClass, classesBetween, endSlot, findClass, restoreClass, setTeacherForDay } from "@/features/timetable/service";
 import { addBatch, addRoom, addSlotRow, smallAcademy, type Academy } from "../helpers/academy";
 import { testDb } from "../helpers/db";
@@ -35,6 +36,24 @@ describe("the weekly timetable", () => {
     await expect(addSlot(db, a.manager, weekly({ batchId: other.id, weekday: 5, startTime: "16:30", endTime: "17:30", roomId: null }), today))
       .rejects.toThrow(`${a.teacher.name} teaches ${a.batch.name} ${a.subject.name} from 4:00 pm to 5:00 pm.`);
   });
+  it("refuses a class that meets an extra class on a later date, and names the date", async () => {
+    const other = await addBatch(db, a.branch.id, { name: `Evening ${a.branch.id}` });
+    const extra = { batchId: other.id, subjectId: a.subject.id, teacherId: a.teacher.id, roomId: null, startTime: "18:30", endTime: "19:30" };
+    await addExtraClass(db, a.manager, { ...extra, date: "2026-12-14" });
+    await expect(addSlot(db, a.manager, weekly({ startTime: "19:00", endTime: "20:00" }), today)).resolves.toBeTruthy();
+    await addExtraClass(db, a.manager, { ...extra, date: "2026-12-29", startTime: "10:00", endTime: "11:00" });
+    await expect(addSlot(db, a.manager, weekly({ weekday: 2, startTime: "10:30", endTime: "11:30" }), today))
+      .rejects.toThrow(`${a.teacher.name} teaches ${other.name} ${a.subject.name} on 29 Dec 2026 from 10:00 am to 11:00 am.`);
+  });
+  it("refuses a class for a teacher who stands in for a colleague at that time", async () => {
+    const helper = await addPerson(db, "teacher", a.branch.id, "Helper");
+    const other = await addBatch(db, a.branch.id);
+    const input = weekly({ batchId: other.id, weekday: 5, startTime: "16:00", endTime: "17:00", teacherId: helper.id, roomId: null });
+    await setTeacherForDay(db, a.manager, { date: friday, key: `s${a.slot.id}`, teacherId: helper.id });
+    await expect(addSlot(db, a.manager, input, today)).rejects.toThrow(`Helper teaches ${a.batch.name} ${a.subject.name} on 25 Dec 2026 from 4:00 pm to 5:00 pm.`);
+    await cancelClass(db, a.manager, { date: friday, key: `s${a.slot.id}`, reason: "Holiday" });
+    await expect(addSlot(db, a.manager, input, today)).resolves.toBeTruthy();
+  });
   it("doesn't clash with a batch that ends before the new one starts", async () => {
     const next = await addBatch(db, a.branch.id, { startsOn: "2027-04-01", endsOn: "2028-03-31" });
     await expect(addSlot(db, a.manager, weekly({ batchId: next.id, weekday: 5, startTime: "16:00", endTime: "17:00" }), today)).resolves.toBeTruthy();
@@ -43,6 +62,12 @@ describe("the weekly timetable", () => {
     await endSlot(db, a.manager, a.slot.id, today);
     const list = await classesBetween(db, { from: "2026-12-14", to: "2026-12-31", branchId: a.branch.id });
     expect(list.map((c) => c.date)).toEqual(["2026-12-18"]);
+  });
+  it("keeps today's class when it was held before the weekly class was removed", async () => {
+    await db.insert(classes).values({ batchId: a.batch.id, slotId: a.slot.id, onDate: friday, startTime: "16:00", endTime: "17:00", subjectId: a.subject.id, teacherId: a.teacher.id, status: "held" });
+    await endSlot(db, a.manager, a.slot.id, friday);
+    const list = await classesBetween(db, { from: friday, to: "2027-01-08", branchId: a.branch.id });
+    expect(list.map((c) => [c.date, c.status])).toEqual([[friday, "held"]]);
   });
   it("checks the times, the teacher and the room", async () => {
     await expect(addSlot(db, a.manager, weekly({ endTime: "18:00" }), today)).rejects.toThrow("The class must end after it starts.");
@@ -66,6 +91,29 @@ describe("one day's changes", () => {
     await restoreClass(db, a.manager, { date: friday, key: `s${a.slot.id}` });
     expect((await onFriday())[0].status).toBe("planned");
   });
+  it("puts a class back only while its teacher, room and batch are still free", async () => {
+    const key = `s${a.slot.id}`;
+    const other = await addBatch(db, a.branch.id, { name: `Evening ${a.branch.id}` });
+    const extra = { date: friday, startTime: "16:00", endTime: "17:00", subjectId: a.subject.id, teacherId: a.teacher.id, roomId: a.room.id };
+    const back = () => restoreClass(db, a.manager, { date: friday, key });
+    await cancelClass(db, a.manager, { date: friday, key, reason: "Teacher is ill" });
+
+    // The same teacher, room and time: allowed when two batches are planned together, but this one only took the free place.
+    const evening = await addExtraClass(db, a.manager, { ...extra, batchId: other.id });
+    await expect(back()).rejects.toThrow(`${a.teacher.name} teaches ${other.name} ${a.subject.name} from 4:00 pm to 5:00 pm. ${a.room.name} is used by ${other.name}`);
+    await cancelClass(db, a.manager, { date: friday, key: evening.key, reason: "Not needed" });
+    const own = await addExtraClass(db, a.manager, { ...extra, batchId: a.batch.id, startTime: "16:30", endTime: "17:30" });
+    await expect(back()).rejects.toThrow(`${a.batch.name} already has ${a.subject.name} from 4:30 pm to 5:30 pm.`);
+    await cancelClass(db, a.manager, { date: friday, key: own.key, reason: "Not needed" });
+    await back();
+    expect((await findClass(db, friday, key))?.status).toBe("planned");
+  });
+  it("puts a class back beside the batch it always sits with", async () => {
+    const other = await addBatch(db, a.branch.id);
+    await addSlotRow(db, { batchId: other.id, subjectId: a.subject.id, teacherId: a.teacher.id, roomId: a.room.id });
+    await cancelClass(db, a.manager, { date: friday, key: `s${a.slot.id}`, reason: "School trip" });
+    await expect(restoreClass(db, a.manager, { date: friday, key: `s${a.slot.id}` })).resolves.toBeUndefined();
+  });
   it("won't cancel a class whose attendance is saved", async () => {
     await db.insert(classes).values({ batchId: a.batch.id, slotId: a.slot.id, onDate: friday, startTime: "16:00", endTime: "17:00", subjectId: a.subject.id, teacherId: a.teacher.id, status: "held" });
     await expect(cancelClass(db, a.manager, { date: friday, key: `s${a.slot.id}`, reason: "x" })).rejects.toThrow("Attendance is already saved for this class.");
@@ -87,6 +135,37 @@ describe("one day's changes", () => {
     expect((await onFriday())[0].teacherName).toBe("Helper");
     expect(await onFriday({ teacherId: a.teacher.id })).toHaveLength(0);
     expect(await onFriday({ teacherId: helper.id })).toHaveLength(1);
+  });
+});
+
+describe("two people changing the timetable at the same moment", () => {
+  const refused = async (...jobs: Promise<unknown>[]) =>
+    (await Promise.allSettled(jobs)).flatMap((result) => (result.status === "rejected" ? [(result.reason as Error).message] : []));
+  let other: Awaited<ReturnType<typeof addBatch>>;
+  beforeEach(async () => { other = await addBatch(db, a.branch.id, { name: `Other ${a.branch.id}` }); });
+
+  it("can't give one teacher two weekly classes", async () => {
+    const add = (batchId: number) => addSlot(db, a.manager, weekly({ batchId, roomId: null }), today);
+    expect(await refused(add(a.batch.id), add(other.id))).toEqual([expect.stringContaining(`${a.teacher.name} teaches`)]);
+  });
+  it("can't add the same extra class twice", async () => {
+    const add = () => addExtraClass(db, a.manager, { batchId: other.id, date: friday, startTime: "10:00", endTime: "11:00", subjectId: a.subject.id, teacherId: a.teacher.id, roomId: null });
+    expect(await refused(add(), add())).toEqual([`${other.name} already has ${a.subject.name} from 10:00 am to 11:00 am.`]);
+  });
+  it("can't put one stand-in in two places", async () => {
+    const helper = await addPerson(db, "teacher", a.branch.id, "Helper");
+    const second = await addSlotRow(db, { batchId: other.id, subjectId: a.subject.id, teacherId: (await addPerson(db, "teacher", a.branch.id)).id });
+    const standIn = (slotId: number) => setTeacherForDay(db, a.manager, { date: friday, key: `s${slotId}`, teacherId: helper.id });
+    expect(await refused(standIn(a.slot.id), standIn(second.id))).toEqual([expect.stringContaining("Helper teaches")]);
+  });
+  it("can't make a batch longer into a class that is being added", async () => {
+    const next = await addBatch(db, a.branch.id, { name: `Next ${a.branch.id}`, startsOn: "2027-04-01", endsOn: "2028-03-31" });
+    const { id, ...batch } = a.batch;
+    const adding = addSlot(db, a.manager, weekly({ batchId: next.id, weekday: 5, startTime: "16:30", endTime: "17:30", roomId: null }), today);
+    // One more question to the database, so the new class is already checked but not yet saved.
+    await db.select({ id: batches.id }).from(batches).limit(1);
+    expect(await refused(adding, saveBatch(db, a.manager, id, { ...batch, endsOn: "2027-06-30" }, today)))
+      .toEqual([`${a.teacher.name} teaches ${next.name} ${a.subject.name} from 4:30 pm to 5:30 pm.`]);
   });
 });
 

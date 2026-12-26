@@ -66,7 +66,8 @@ export function DateFilter({ label, name, type = "date", value }: { label: strin
     <label className="flex items-center gap-2 text-sm text-soft">
       {label}
       <input
-        type={type} defaultValue={value} key={value} onChange={(event) => { if (event.target.value) set(name, event.target.value); }}
+        // A year that is still being typed starts with 0. Reloading then would take the box away.
+        type={type} defaultValue={value} key={value} onChange={(event) => { if (/^[1-9]/.test(event.target.value)) set(name, event.target.value); }}
         className="h-11 rounded-control border border-line-strong bg-sheet px-3 text-base text-ink outline-none hover:border-ink/40 focus:border-pen focus:ring-3 focus:ring-pen/15 sm:h-10 sm:text-[15px]"
       />
     </label>
