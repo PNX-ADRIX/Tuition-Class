@@ -1,11 +1,10 @@
 import type { CSSProperties } from "react";
-import { getDb } from "@/db/client";
 import { Academy } from "@/features/website/academy";
 import { Arrow, BookLink } from "@/features/website/book-link";
 import { BookingForm } from "@/features/website/booking-form";
 import { Courses } from "@/features/website/courses";
 import { Frame } from "@/features/website/frame";
-import { readSite } from "@/features/website/load";
+import { readSite, siteDb } from "@/features/website/load";
 import { AnswerWindow, AttendanceWindow, FeesWindow, MarksWindow, ParentsPhone } from "@/features/website/pictures";
 import { nextClasses, type NextClass } from "@/features/website/public";
 import { questions } from "@/features/website/questions";
@@ -20,7 +19,7 @@ import { count } from "@/lib/labels";
 export default async function HomePage() {
   const site = await readSite();
   const today = todayInIndia();
-  const coming = await nextClasses(await getDb(), today, timeInIndia());
+  const coming = await nextClasses(await siteDb(), today, timeInIndia());
   const next = coming[0];
   const withSeats = coming.filter((one) => one.open > 0).slice(0, 3);
   const example = exampleOf(site, today);

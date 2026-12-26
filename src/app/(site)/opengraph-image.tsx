@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { readSite } from "@/features/website/load";
 import { headline, where } from "@/features/website/words";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const alt = "The academy's name and what it teaches";

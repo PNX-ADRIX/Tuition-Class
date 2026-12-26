@@ -1,20 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { Kit } from "@/features/website/kit";
 import { readSite } from "@/features/website/load";
 import { headline, lead } from "@/features/website/words";
 import { figtree } from "@/ui/fonts";
 
-export const dynamic = "force-dynamic";
+/** Saving anything in the office makes the website new at once. This is for what changes by itself, such as the next class. */
+export const revalidate = 300;
 export const viewport: Viewport = { themeColor: "#eef0f3" };
 
+const onVercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const ADDRESS = process.env.SITE_URL ?? (onVercel ? `https://${onVercel}` : "http://localhost:3000");
+
 export async function generateMetadata(): Promise<Metadata> {
-  const [site, asked] = await Promise.all([readSite(), headers()]);
+  const site = await readSite();
   const title = `${site.name}: ${headline(site)}`;
   const description = lead(site);
   return {
-    metadataBase: new URL(`${asked.get("x-forwarded-proto") ?? "http"}://${asked.get("x-forwarded-host") ?? asked.get("host")}`),
+    metadataBase: new URL(ADDRESS),
     title: { default: title, template: `%s · ${site.name}` },
     description,
     openGraph: { type: "website", siteName: site.name, title, description, locale: "en_IN" },

@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "vercel-build": "tsx scripts/before-release.mts && next build",
     "start": "next start",
     "check": "node scripts/check.mjs",
     "lint": "node scripts/check.mjs style",

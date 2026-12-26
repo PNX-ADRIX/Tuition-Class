@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // Both database drivers load their own files at run time, so they stay out of the bundle.
   serverExternalPackages: ["@electric-sql/pglite", "postgres"],
+  // Read while the program runs, so a release for Vercel has to carry them.
+  outputFileTracingIncludes: { "/*": [".demo/*", "node_modules/@electric-sql/pglite/dist/pglite.{wasm,data}"] },
   turbopack: {
     rules: {
       "*.css": {

@@ -103,6 +103,24 @@ If the database is on another machine, end the address with `?sslmode=verify-ful
 
 Make the live owner's account with `DATABASE_URL` set, after `db:migrate`. Without it, `db:owner` writes to the local `.data` folder instead.
 
+### On Vercel
+
+Each push to `main` makes a new release. `vercel.json` holds the build command and the region (Singapore).
+
+**Without a database** a release shows the made-up academy. Everything can be tried, but nothing saved there is kept, and anyone with the address can sign in to it. Its dates count from the day of the release, so release again when it looks old.
+
+**For the real academy**, connect a database:
+
+1. In the Vercel project, open **Storage** and create a **Neon** Postgres database in Singapore. Connect it to **Production** only, so that trial releases never touch real records. This sets `DATABASE_URL`.
+2. Release again. Each release brings the tables up to date before it starts.
+3. Copy the database address from Vercel, set it in the shell as shown above, and make the owner's account with `db:owner`.
+
+Vercel's free plan is for personal, non-commercial use, and it can't release from a private repository that belongs to an organization. A paying academy needs the Pro plan.
+
+### Anywhere
+
+The website is prepared ahead and refreshed every five minutes, or at once when the office saves something. Set `SITE_URL` to the public address (`https://...`), so links shared on WhatsApp show the right picture. Vercel fills this in by itself.
+
 **https is required.** In production the sign-in cookie is marked secure, so sign-in does not stick over plain http on a network address.
 
 **A single computer without a Postgres server.** Set `LOCAL_DATABASE=1` instead of `DATABASE_URL` and the program uses `.data`. Do this only where the disk is your own and is kept. Many hosts wipe the disk on every release, and that would erase every record. This is why a production start without either setting refuses to open a database. Stop the program before running `db:owner`.

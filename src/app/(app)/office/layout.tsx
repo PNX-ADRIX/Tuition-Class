@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { signOut } from "@/features/account/actions";
+import { SampleNote } from "@/features/account/sample-note";
 import { enquiryCounts } from "@/features/enquiries/service";
 import { childrenOf } from "@/features/family/service";
 import { waitingClaims } from "@/features/fees/claims";
@@ -69,7 +70,7 @@ export default async function OfficeLayout({ children }: { children: ReactNode }
       <SideNav groups={groups} head={head} foot={foot} />
       <PhoneNav groups={groups} head={head} foot={foot} />
       <div className="min-w-0 flex-1">
-        {academy.isSample && <p className="no-print bg-due-wash px-4 py-2 text-center text-sm text-due">Sample academy: every name and amount is made up, and WhatsApp and UPI links are off.</p>}
+        {academy.isSample && <SampleNote />}
         <main id="main" className="mx-auto w-full max-w-6xl px-4 pt-6 pb-16 sm:px-6 lg:px-10 lg:pt-9">{children}</main>
       </div>
     </div>

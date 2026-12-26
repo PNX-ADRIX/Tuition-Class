@@ -42,10 +42,9 @@ async function countTry(db: Db, login: string, now: Date) {
 }
 
 /** The browser keeps the token. Here only its hash is stored. */
-export async function openSession(db: Db, userId: number, now = new Date()) {
-  const token = randomBytes(32).toString("base64url");
+export async function openSession(db: Db, userId: number, now = new Date(), token = randomBytes(32).toString("base64url")) {
   const expiresAt = new Date(now.getTime() + SESSION_DAYS * 86_400_000);
-  await db.insert(sessions).values({ tokenHash: hashToken(token), userId, expiresAt });
+  await db.insert(sessions).values({ tokenHash: hashToken(token), userId, expiresAt }).onConflictDoNothing();
   return { token, expiresAt };
 }
 
