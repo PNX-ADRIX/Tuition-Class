@@ -27,4 +27,11 @@ describe("accounts made by the office", () => {
     expect(await readSession(db, token, morning)).toBeNull();
     expect((await signIn(db, { login: "9876500011", password }, morning)).mustChangePassword).toBe(true);
   });
+  it("lets someone who was blocked in again with the new password", async () => {
+    const user = await parent("9876500013");
+    for (let i = 0; i < 5; i++) await signIn(db, { login: "9876500013", password: "nope" }, morning).catch(() => {});
+    await expect(signIn(db, { login: "9876500013", password: "first-pass-1" }, morning)).rejects.toThrow();
+    const password = await resetPassword(db, user.id);
+    await expect(signIn(db, { login: "9876500013", password }, morning)).resolves.toBeTruthy();
+  });
 });

@@ -1,48 +1,44 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, ne } from "drizzle-orm";
+import { and, eq, gt, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { sessions, users } from "@/db/schema";
 import { UserError } from "@/lib/errors";
 import type { Actor } from "@/lib/permissions";
 import { normalisePhone } from "@/lib/phone";
-import { checkNewPassword, hashPassword, verifyPassword } from "./password";
+import { checkNewPassword, hashPassword, NOBODYS_HASH, verifyPassword } from "./password";
 
 export const SESSION_DAYS = 30;
 const TRIES = 5;
 const LOCK_MINUTES = 15;
-const NO_MATCH = "That number and password don't match.";
+const NO_MATCH = `That number and password don't match. After ${TRIES} wrong tries, a number is blocked for ${LOCK_MINUTES} minutes.`;
 
 export type SignedIn = Actor & { mustChangePassword: boolean };
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("base64url");
 
-/** Checked when the number is unknown, so both answers take the same time. */
-let decoy: Promise<string> | undefined;
-
 export async function signIn(db: Db, input: { login: string; password: string }, now = new Date()) {
   const login = normalisePhone(input.login) ?? input.login.trim().toUpperCase();
-  const [user] = await db.select().from(users).where(eq(users.loginId, login));
-  if (!user) {
-    await verifyPassword(input.password, await (decoy ??= hashPassword("nobody")));
-    throw new UserError(NO_MATCH);
-  }
-  if (user.lockedUntil && user.lockedUntil > now) {
-    const minutes = Math.ceil((user.lockedUntil.getTime() - now.getTime()) / 60_000);
-    throw new UserError(`Too many wrong tries. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
-  }
-  if (!(await verifyPassword(input.password, user.passwordHash))) {
-    const tries = user.failedTries + 1;
-    await db.update(users)
-      .set(tries >= TRIES
-        ? { failedTries: 0, lockedUntil: new Date(now.getTime() + LOCK_MINUTES * 60_000) }
-        : { failedTries: tries })
-      .where(eq(users.id, user.id));
-    throw new UserError(NO_MATCH);
-  }
-  if (!user.active) throw new UserError("This account is switched off. Ask the office.");
+  const user = await countTry(db, login, now);
+  // An unknown number, a blocked one and a wrong password look the same from outside, also in the time they take.
+  const right = await verifyPassword(input.password, user?.passwordHash ?? NOBODYS_HASH);
+  if (!user || !right) throw new UserError(NO_MATCH);
 
   await db.update(users).set({ failedTries: 0, lockedUntil: null }).where(eq(users.id, user.id));
+  if (!user.active) throw new UserError("This account is switched off. Ask the office.");
   return { ...(await openSession(db, user.id, now)), role: user.role, mustChangePassword: user.mustChangePassword };
+}
+
+/**
+  Counts the try before its password is checked, in one statement, so tries that arrive together can't all pass as the first.
+  The last one starts the block, and the first one after a block starts counting again. Finds nobody for a blocked or unknown number.
+*/
+async function countTry(db: Db, login: string, now: Date) {
+  const blockedUntil = sql.param(new Date(now.getTime() + LOCK_MINUTES * 60_000), users.lockedUntil);
+  const [user] = await db.update(users).set({
+    failedTries: sql`case when ${users.lockedUntil} is null then ${users.failedTries} + 1 else 1 end`,
+    lockedUntil: sql`case when ${users.lockedUntil} is null and ${users.failedTries} + 1 >= ${TRIES} then ${blockedUntil}::timestamptz end`,
+  }).where(and(eq(users.loginId, login), or(isNull(users.lockedUntil), lte(users.lockedUntil, now)))).returning();
+  return user;
 }
 
 /** The browser keeps the token. Here only its hash is stored. */

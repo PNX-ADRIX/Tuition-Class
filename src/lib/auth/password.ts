@@ -13,11 +13,15 @@ function derive(password: string, salt: Buffer, { N, r, p }: typeof COST): Promi
 }
 
 /** "scrypt$N$r$p$salt$key": old hashes keep working when COST is raised. */
+const written = (salt: Buffer, key: Buffer) => ["scrypt", COST.N, COST.r, COST.p, salt.toString("base64url"), key.toString("base64url")].join("$");
+
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
-  const key = await derive(password, salt, COST);
-  return ["scrypt", COST.N, COST.r, COST.p, salt.toString("base64url"), key.toString("base64url")].join("$");
+  return written(salt, await derive(password, salt, COST));
 }
+
+/** No password fits this hash. Checking one against it takes as long as checking someone's own. */
+export const NOBODYS_HASH = written(randomBytes(16), randomBytes(KEY_BYTES));
 
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [kind, N, r, p, salt, key] = stored.split("$");
