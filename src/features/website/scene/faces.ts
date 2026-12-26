@@ -45,7 +45,9 @@ export function printed({ width, family }: Print, look: Look, front: Face = {}, 
   // A small picture made large has soft edges, which is what a pressed letter's slope needs.
   if (look.pressed) material.bumpMap = sheet("#fff", "#000", { only: "big", size: width / 3 });
   if (look.glow) Object.assign(material, { emissive: new Color("#ffffff"), emissiveIntensity: look.glow, emissiveMap: Object.assign(sheet(look.paint, "#000"), { colorSpace: SRGBColorSpace }) });
-  if (look.glass) Object.assign(material, { transmission: 0.92, transmissionMap: sheet("#fff", "#000"), thickness: 0.4, ior: 1.31, attenuationColor: new Color(look.glass) });
+  // Clear in front and milky at the back, where a whole sentence has to be read.
+  const milky: Draw = (pen, w, h) => { pen.fillStyle = "#333"; pen.fillRect(w / 2, 0, w / 2, h); };
+  if (look.glass) Object.assign(material, { transmission: 0.92, transmissionMap: sheet("#fff", "#000", { before: milky }), thickness: 0.4, ior: 1.31, attenuationColor: new Color(look.glass) });
   return material;
 }
 
