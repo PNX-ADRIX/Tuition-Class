@@ -5,19 +5,20 @@ import { getDb, isDemo } from "@/db/client";
 import { ROLES, type Role } from "@/db/schema";
 import { getSettings } from "@/features/settings/service";
 import { changePassword as change, signIn as enter } from "@/lib/auth/service";
+import { todayInIndia } from "@/lib/dates";
 import { UserError } from "@/lib/errors";
 import { choice, needed, secret, type FormState } from "@/lib/forms";
 import { isStaff } from "@/lib/permissions";
 import { openAction } from "@/server/action";
 import { currentActor, dropSession, keepSession, sessionToken } from "@/server/session";
-import { enterSample } from "./sample";
+import { demoToken, enterSample } from "./sample";
 
 const homeOf = (role: Role) => (role === "parent" || role === "student" ? "/home" : "/office");
 
 export const signIn = openAction(
   { login: needed("Write your mobile or admission number.", 40), password: secret("Write your password.") },
   async (input) => {
-    const session = await enter(await getDb(), input);
+    const session = await enter(await getDb(), input, new Date(), isDemo() ? demoToken : undefined);
     await keepSession(session);
     redirect(session.mustChangePassword ? "/change-password" : homeOf(session.role));
   },
@@ -27,7 +28,7 @@ export const signIn = openAction(
 export const signInToSample = openAction({ role: choice(ROLES) }, async ({ role }) => {
   const db = await getDb();
   if (!(await getSettings(db)).isSample) throw new UserError("This only works with the sample academy.");
-  await keepSession(await enterSample(db, role, isDemo()));
+  await keepSession(await enterSample(db, role, isDemo(), todayInIndia()));
   redirect(homeOf(role));
 });
 

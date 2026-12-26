@@ -16,7 +16,8 @@ export type SignedIn = Actor & { mustChangePassword: boolean };
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("base64url");
 
-export async function signIn(db: Db, input: { login: string; password: string }, now = new Date()) {
+/** `tokenFor` is only for the demo in memory. Everywhere else the token is a long random one. */
+export async function signIn(db: Db, input: { login: string; password: string }, now = new Date(), tokenFor?: (userId: number) => string) {
   const login = normalisePhone(input.login) ?? input.login.trim().toUpperCase();
   const user = await countTry(db, login, now);
   // An unknown number, a blocked one and a wrong password look the same from outside, also in the time they take.
@@ -25,7 +26,7 @@ export async function signIn(db: Db, input: { login: string; password: string },
 
   await db.update(users).set({ failedTries: 0, lockedUntil: null }).where(eq(users.id, user.id));
   if (!user.active) throw new UserError("This account is switched off. Ask the office.");
-  return { ...(await openSession(db, user.id, now)), role: user.role, mustChangePassword: user.mustChangePassword };
+  return { ...(await openSession(db, user.id, now, tokenFor?.(user.id))), role: user.role, mustChangePassword: user.mustChangePassword };
 }
 
 /**

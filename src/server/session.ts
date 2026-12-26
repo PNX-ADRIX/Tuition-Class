@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { getDb, type Db } from "@/db/client";
+import { getDb, isDemo, type Db } from "@/db/client";
 import { endSession, readSession, type SignedIn } from "@/lib/auth/service";
 import { todayInIndia } from "@/lib/dates";
 import { NotFoundError } from "@/lib/errors";
@@ -30,7 +30,8 @@ export async function keepSession(session: { token: string; expiresAt: Date }) {
 
 export async function dropSession() {
   const token = await sessionToken();
-  if (token) await endSession(await getDb(), token);
+  // The demo's doors stay open: another copy of the program would let the same person in again.
+  if (token && !isDemo()) await endSession(await getDb(), token);
   (await cookies()).delete(COOKIE);
 }
 

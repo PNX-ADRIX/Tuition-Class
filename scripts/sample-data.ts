@@ -31,10 +31,14 @@ function dice(seed: number) {
   };
 }
 
-const FIRST = ["Aarav", "Diya", "Kabir", "Meera", "Rohan", "Isha", "Arjun", "Saanvi", "Vihaan", "Anaya", "Yash", "Tara", "Dev", "Nisha", "Aditya", "Pooja", "Farhan", "Zoya", "Kunal", "Riya", "Harsh", "Sneha", "Omkar", "Gauri", "Neel", "Kavya", "Ritesh", "Simran", "Tejas", "Alina"];
+const FIRST = ["Aarav", "Diya", "Meera", "Rohan", "Isha", "Arjun", "Saanvi", "Vihaan", "Anaya", "Yash", "Tara", "Dev", "Nisha", "Aditya", "Pooja", "Kunal", "Riya", "Harsh", "Sneha", "Omkar", "Gauri", "Neel", "Kavya", "Ritesh", "Simran", "Tejas"];
 const LAST = ["Deshmukh", "Sharma", "Khan", "Patil", "Verma", "Joshi", "Rao", "Singh", "Kulkarni", "Gupta", "Nair", "Thakur", "Mehta", "Yadav", "Chavan", "Iyer", "Sheikh", "Jain"];
-const PARENT = ["Suresh", "Anita", "Mahesh", "Sunita", "Rajesh", "Kiran", "Imran", "Lata", "Vinod", "Rekha", "Prakash", "Shabana"];
-const FATHERS = new Set(["Suresh", "Mahesh", "Rajesh", "Imran", "Vinod", "Prakash"]);
+const PARENT = ["Suresh", "Anita", "Mahesh", "Sunita", "Rajesh", "Kiran", "Lata", "Vinod", "Rekha", "Prakash"];
+/** First names that go with the surname, so that no name looks thrown together. */
+const namesFor = (surname: string) => (/^(Khan|Sheikh|Qureshi)$/.test(surname)
+  ? { child: ["Kabir", "Farhan", "Zoya", "Alina", "Ayaan", "Sana", "Rehan", "Inaya"], parent: ["Imran", "Shabana", "Farida", "Salim"] }
+  : { child: FIRST, parent: PARENT });
+const FATHERS = new Set(["Suresh", "Mahesh", "Rajesh", "Imran", "Salim", "Vinod", "Prakash"]);
 
 const COURSES = [
   { name: "Class 10 Maths and Science", classLevel: "Class 10", feePaise: 24_000_00, teaches: "Maths, Physics, Chemistry", summary: "Board exam preparation with a written test every month." },
@@ -92,8 +96,9 @@ export async function fillSample(db: Db, today: string) {
 }
 
 async function fill(db: Db, today: string, passwordHash: string) {
-  const roll = dice(2026);
-  const pick = <T>(list: readonly T[]) => list[Math.floor(roll() * list.length)];
+  // The names have dice of their own, so the same people are here whatever the day is.
+  const [roll, naming] = [dice(2026), dice(7)];
+  const pick = <T>(list: readonly T[], from = roll) => list[Math.floor(from() * list.length)];
   const startsOn = `${addMonths(today, -5).slice(0, 7)}-01`;
   const endsOn = addDays(addMonths(startsOn, 11), -1);
 
@@ -124,7 +129,7 @@ async function fill(db: Db, today: string, passwordHash: string) {
   await addStaff("manager", "Irfan Sayyed", 1);
   const teachers: Actor[] = [];
   for (const [i, name] of TEACHERS.entries()) teachers.push(await addStaff("teacher", name, i < 4 ? 0 : 1));
-  await db.insert(teacherProfiles).values(teachers.map((person, i) => ({ userId: person.id, teaches: ["Physics", "Chemistry", "Maths", "Biology", "Maths", "Science"][i] })));
+  await db.insert(teacherProfiles).values(teachers.map((person, i) => ({ userId: person.id, teaches: ["Physics", "Chemistry", "Maths", "Biology", "Maths", "Science"][i], onWebsite: i < 4 })));
 
   const lessons = await db.insert(subjects).values(SUBJECTS.map((name) => ({ name }))).returning();
   const offers = await db.insert(courses).values(COURSES.map((course) => ({ ...course, months: 11, onWebsite: true }))).returning();
@@ -156,15 +161,15 @@ async function fill(db: Db, today: string, passwordHash: string) {
       const recent = n >= BATCHES[g][4] - 2 && g < 4;
       const joinedOn = recent ? addDays(today, -(3 + g * 2 + (n % 2))) : addDays(startsOn, Math.floor(roll() * 6));
       const sibling: Family | null = g === 1 && n < 2 ? lastFamily : null;
+      const surname = sibling?.surname ?? pick(LAST, naming);
       let name: string;
-      do name = `${pick(FIRST)} ${sibling?.surname ?? pick(LAST)}`; while (usedNames.has(name));
+      do name = `${pick(namesFor(surname).child, naming)} ${surname}`; while (usedNames.has(name));
       usedNames.add(name);
-      const surname = name.split(" ")[1];
 
       let parent: Actor | undefined = sibling?.actor;
       if (!parent) {
         const phone = `91000${String(serial).padStart(5, "0")}`;
-        const [row] = await db.insert(users).values({ role: "parent", name: `${pick(PARENT)} ${surname}`, loginId: phone, phone, passwordHash, mustChangePassword: false }).returning();
+        const [row] = await db.insert(users).values({ role: "parent", name: `${pick(namesFor(surname).parent, naming)} ${surname}`, loginId: phone, phone, passwordHash, mustChangePassword: false }).returning();
         parent = { id: row.id, role: "parent", name: row.name, branchId: null };
       }
       lastFamily = { actor: parent, surname };
@@ -186,7 +191,9 @@ async function fill(db: Db, today: string, passwordHash: string) {
       await db.insert(enrolments).values({ studentId: student.id, batchId: group.id, joinedOn });
 
       const discountPaise = sibling ? Math.round(course.feePaise / 10) : 0;
-      const parts = recent ? 6 : 10;
+      const care = roll();
+      // A few families pay the whole course when it starts.
+      const parts = recent ? 6 : care < 0.08 ? 1 : 10;
       const firstDue = recent ? addDays(today, [3, 0, -3, -7][(g + n) % 4]) : `${startsOn.slice(0, 7)}-05`;
       const [plan] = await db.insert(feePlans).values({
         studentId: student.id, courseId: course.id, title: course.name, feePaise: course.feePaise, discountPaise,
@@ -194,7 +201,7 @@ async function fill(db: Db, today: string, passwordHash: string) {
       }).returning();
       const dues = splitEvenly(course.feePaise - discountPaise, parts).map((amountPaise, i) => ({ planId: plan.id, dueOn: addMonths(firstDue, i), amountPaise }));
       await db.insert(instalments).values(dues);
-      const pupil = { id: student.id, name, group: g, planId: plan.id, parent, joinedOn, care: roll() };
+      const pupil = { id: student.id, name, group: g, planId: plan.id, parent, joinedOn, care };
       pupils.push(pupil);
 
       if (recent) continue;
@@ -204,7 +211,9 @@ async function fill(db: Db, today: string, passwordHash: string) {
         // Most families are on time. A few still owe this month, or half of it.
         if (last && pupil.care > 0.88) continue;
         const method = pick(["upi", "upi", "upi", "cash", "cash", "bank", "cheque"] as const);
-        const receivedOn = [addDays(due.dueOn, Math.floor(roll() * 8) - 2), today].sort()[0];
+        // Now and then a family pays with the next month's instalment.
+        const late = !last && roll() < 0.13 ? 25 : 0;
+        const receivedOn = [addDays(due.dueOn, late + Math.floor(roll() * 8) - 2), today].sort()[0];
         history.push({ planId: plan.id, amountPaise: last && pupil.care > 0.8 ? Math.round(due.amountPaise / 2) : due.amountPaise, receivedOn, method, reference: reference(method) });
       }
     }
@@ -286,7 +295,7 @@ async function fill(db: Db, today: string, passwordHash: string) {
   for (const [i, [ago, studentName, classLevel, course, source, status, nextCall, note]] of ENQUIRIES.entries()) {
     const createdOn = addDays(today, -ago);
     const [row] = await db.insert(enquiries).values({
-      branchId: places[i % 5 === 4 ? 1 : 0].id, studentName, parentName: `${pick(PARENT)} ${studentName.split(" ")[1]}`, phone: `92000${String(i + 1).padStart(5, "0")}`, classLevel,
+      branchId: places[i % 5 === 4 ? 1 : 0].id, studentName, parentName: `${pick(namesFor(studentName.split(" ")[1]).parent, naming)} ${studentName.split(" ")[1]}`, phone: `92000${String(i + 1).padStart(5, "0")}`, classLevel,
       courseId: course === null ? null : offers[course].id, source, status, assignedTo: status === "new" ? null : counsellor.id,
       referredBy: source === "referral" ? pupils[i].name : "", message: source === "website" ? "Please call after 5 pm." : "",
       nextCallOn: nextCall === null ? null : addDays(today, nextCall), demoOn: status === "demo" ? addDays(today, nextCall ?? 0) : null,

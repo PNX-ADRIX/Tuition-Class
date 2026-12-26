@@ -1,7 +1,8 @@
-import { eq, isNull } from "drizzle-orm";
+import { asc, eq, isNull } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { classes, feePlans, instalments, payments, ROLES, students, subjects, users } from "@/db/schema";
+import { classes, feePlans, instalments, payments, ROLES, slots, students, subjects, users } from "@/db/schema";
+import { enterSample } from "@/features/account/sample";
 import { enquiryCounts } from "@/features/enquiries/service";
 import { waitingClaims } from "@/features/fees/claims";
 import { feesDue } from "@/features/fees/service";
@@ -10,8 +11,9 @@ import { classesToMark, ownerNumbers } from "@/features/numbers/service";
 import { listQuestions } from "@/features/questions/service";
 import { getSettings } from "@/features/settings/service";
 import { classesBetween } from "@/features/timetable/service";
-import { signIn } from "@/lib/auth/service";
-import { addDays, overlaps } from "@/lib/dates";
+import { publicSite } from "@/features/website/public";
+import { readSession, signIn } from "@/lib/auth/service";
+import { addDays, overlaps, weekdayOf } from "@/lib/dates";
 import type { Actor } from "@/lib/permissions";
 import { fillSample, SAMPLE_PASSWORD } from "../../scripts/sample-data";
 import { testDb } from "../helpers/db";
@@ -47,6 +49,30 @@ describe("the sample academy", () => {
       const session = await signIn(db, { login: person.loginId, password: SAMPLE_PASSWORD });
       expect(session).toMatchObject({ role, mustChangePassword: false });
     }
+  });
+
+  it("has the same people with the same numbers whatever the day, so the README can name them", async () => {
+    const people = async (from: Db) => (await from.select({ name: users.name, role: users.role, login: users.loginId }).from(users).orderBy(asc(users.id))).filter((one) => one.role !== "student");
+    const [here, later] = [await people(db), await testDb()];
+    await fillSample(later, "2027-02-03");
+    expect(await people(later)).toEqual(here);
+    const names = async (from: Db) => (await from.select({ name: students.name }).from(students).orderBy(asc(students.id))).map((one) => one.name);
+    expect(await names(later)).toEqual(await names(db));
+  });
+
+  it("opens the teacher's page for one who has a class that day", async () => {
+    const week = await db.select().from(slots);
+    for (const day of [TODAY, addDays(TODAY, 1), addDays(TODAY, 2)]) {
+      const { token } = await enterSample(db, "teacher", false, day);
+      const teacher = (await readSession(db, token))!;
+      expect(week.some((slot) => slot.weekday === weekdayOf(day) && slot.teacherId === teacher.id), day).toBe(true);
+    }
+  });
+
+  it("shows some of its teachers on the website, and no results, because those would have to be real", async () => {
+    const site = await publicSite(db, TODAY);
+    expect(site.teachers.length).toBeGreaterThan(2);
+    expect(site.results).toEqual([]);
   });
 
   it("has no teacher, room or batch in two places at once", async () => {
@@ -94,6 +120,8 @@ describe("the sample academy", () => {
     expect(unmarked.length).toBeGreaterThan(0);
     expect(messages).toBeGreaterThan(0);
     expect(numbers.money.months.every((month) => month.paise > 0)).toBe(true);
+    // Families don't all pay on time, so no two months are alike.
+    expect(new Set(numbers.money.months.map((month) => month.paise)).size).toBe(numbers.money.months.length);
     expect(numbers.money.todayPaise).toBeGreaterThan(0);
   });
 });
