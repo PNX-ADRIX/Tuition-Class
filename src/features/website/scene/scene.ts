@@ -1,6 +1,6 @@
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { DirectionalLight, Fog, Group, Material, Mesh, NeutralToneMapping, PCFShadowMap, PlaneGeometry, Raycaster, Scene, ShadowMaterial, Texture, WebGLRenderer } from "three";
+import { DirectionalLight, Fog, Group, Material, Mesh, NeutralToneMapping, PCFShadowMap, PlaneGeometry, Raycaster, Scene, ShadowMaterial, Texture, WebGLRenderer, WebGLRenderTarget } from "three";
 import type { NameTile } from "../name-tiles";
 import type { Week } from "../week-table";
 import { Names } from "./names";
@@ -22,7 +22,14 @@ const clamp = gsap.utils.clamp(0, 1);
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-export type SceneParts = { main: HTMLElement; holder: HTMLElement; tiles: NameTile[]; week: Week };
+export type SceneParts = {
+  main: HTMLElement; holder: HTMLElement; tiles: NameTile[]; week: Week;
+  /** The graphics card was taken away, as phones do with a page in the background. By then the page shows its flat tiles again. */
+  lost: () => void;
+};
+
+/** Lets the page answer a tap or a scroll before the next piece of work. */
+const breathe = () => new Promise<void>((go) => { setTimeout(go); });
 
 /** A drawing surface on the graphics card, or nothing where only the processor could draw it, which is too slow for this. */
 function drawingOn(canvas: HTMLCanvasElement) {
@@ -34,7 +41,7 @@ function drawingOn(canvas: HTMLCanvasElement) {
   the week. The page's own buttons, list and table stay in place under it and do the work. Gives back how to stop, or nothing when this
   computer can't draw it.
 */
-export async function startScene({ main, holder, tiles, week }: SceneParts): Promise<(() => void) | undefined> {
+export async function startScene({ main, holder, tiles, week, lost }: SceneParts): Promise<(() => void) | undefined> {
   const canvas = document.createElement("canvas");
   const context = holder.clientWidth && holder.clientHeight ? drawingOn(canvas) : null;
   if (!context) return;
@@ -44,13 +51,19 @@ export async function startScene({ main, holder, tiles, week }: SceneParts): Pro
   const list = main.querySelector<HTMLElement>(".courses");
 
   const renderer = new WebGLRenderer({ canvas, context });
+  // Asking for errors makes the browser wait for each shader, which is only of use while working on them.
+  renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
+  // What shows through the glass is blurred anyway, so a quarter of its points will do.
+  renderer.transmissionResolutionScale = 0.5;
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  await breathe();
   const overlay = Object.assign(document.createElement("div"), { className: "scenery__words" });
 
   const scene = new Scene();
   const room = studio(renderer);
+  await breathe();
   scene.environment = room;
   scene.environmentIntensity = 0.5;
   const fog = new Fog(PAPER);
@@ -69,7 +82,9 @@ export async function startScene({ main, holder, tiles, week }: SceneParts): Pro
   const shape = slab({ width: 1, height: TALL, depth: THICK, corner: 0.085, edge: 0.03 });
   const plain = slab({ width: 1, height: TALL, depth: THICK, corner: 0.085, edge: 0.03, detail: 0.3 });
   const table = new WeekTable(week, shape, plain, { width: fine ? 256 : 128, family }, fine, board, overlay);
+  await breathe();
   const names = new Names(tiles, buttons, shape, { width: fine ? 640 : 384, family }, board, WIDE, (tile) => { table.wave(tile.stood); wake(); });
+  await breathe();
 
   // Metal shows nothing but the room around it, so it gets the whole of it.
   for (const { face } of names.tiles) if (face.metalness) Object.assign(face, { envMap: room, envMapIntensity: 0.95 });
@@ -205,22 +220,10 @@ export async function startScene({ main, holder, tiles, week }: SceneParts): Pro
   });
   list?.addEventListener("toggle", wake, { capture: true, signal: listening.signal });
 
-  /* ---------- Start ---------- */
   const watch = new ResizeObserver(measure);
-  watch.observe(holder);
-  measure();
-  look();
-  names.step(0, 0, undefined, table.down(table.rows));
-  table.step(0, 0);
-  await renderer.compileAsync(scene, view.camera);
-  holder.append(canvas, overlay);
-  tick(0, 0);
-  main.classList.add("is-live");
-  gsap.ticker.add(tick);
-  // The flat tiles of the page come alive: each one turns once, and the floor feels it.
-  if (scrollY < view.height * 0.3) names.tiles.forEach((tile, i) => gsap.delayedCall(0.15 + i * 0.09, () => names.turnOver(tile, 2)));
-
-  return () => {
+  /** Gives the page its flat tiles back. */
+  const end = () => {
+    if (listening.signal.aborted) return;
     listening.abort();
     gsap.ticker.remove(tick);
     moves.revert();
@@ -235,4 +238,31 @@ export async function startScene({ main, holder, tiles, week }: SceneParts): Pro
     holder.replaceChildren();
     main.classList.remove("is-live", "is-pointing");
   };
+
+  /* ---------- Start ---------- */
+  try {
+    watch.observe(holder);
+    measure();
+    look();
+    names.step(0, 0, undefined, table.down(table.rows));
+    table.step(0, 0);
+    await breathe();
+    await renderer.compileAsync(scene, view.camera);
+    // The glass shows what stands behind it, and that picture needs shaders of its own. Without this the first drawing waits for them.
+    const behind = new WebGLRenderTarget(1, 1);
+    renderer.setRenderTarget(behind);
+    const ready = renderer.compileAsync(scene, view.camera);
+    renderer.setRenderTarget(null);
+    await ready;
+    behind.dispose();
+    if (context.isContextLost()) { end(); return; }
+    canvas.addEventListener("webglcontextlost", () => { end(); lost(); }, { signal: listening.signal });
+    holder.append(canvas, overlay);
+    tick(0, 0);
+    main.classList.add("is-live");
+    gsap.ticker.add(tick);
+    // The flat tiles of the page come alive: each one turns once, and the floor feels it.
+    if (scrollY < view.height * 0.3) names.tiles.forEach((tile, i) => gsap.delayedCall(0.15 + i * 0.09, () => names.turnOver(tile, 2)));
+  } catch (error) { end(); throw error; }
+  return end;
 }

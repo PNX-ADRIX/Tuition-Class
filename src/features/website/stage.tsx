@@ -34,12 +34,19 @@ export function Stage({ tiles, week }: { tiles: NameTile[]; week: Week }) {
     openNamed(main);
     addEventListener("hashchange", () => openNamed(main), { signal });
     main.addEventListener("toggle", () => markOthers(main), { capture: true, signal });
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    /** Once the page is in front again, and a second later, so that the graphics card is back. */
+    const soon = (act: () => void) => {
+      const wait = () => { setTimeout(() => { if (!signal.aborted) act(); }, 1000); };
+      if (document.hidden) document.addEventListener("visibilitychange", wait, { once: true, signal }); else wait();
+    };
+    const begin = (tries: number) => {
+      const lost = () => { stop = undefined; if (tries > 1) soon(() => begin(tries - 1)); };
       Promise.all([import("./scene/scene"), document.fonts.ready])
-        .then(([{ startScene }]) => (signal.aborted ? undefined : startScene({ main, holder, tiles, week })))
+        .then(([{ startScene }]) => (signal.aborted ? undefined : startScene({ main, holder, tiles, week, lost })))
         .then((end) => { if (signal.aborted) end?.(); else stop = end; })
         .catch((error) => console.warn("The page keeps its flat tiles, because the 3D could not start.", error));
-    }
+    };
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) begin(3);
     return () => { listening.abort(); stop?.(); };
   }, [tiles, week]);
   return <div className="scenery" data-alone={week.slots.length ? undefined : ""} aria-hidden="true"><div className="scenery__pin" ref={pin} /></div>;
