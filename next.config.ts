@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The academy is also shown from a developer's laptop, and Next.js's round mark would lie on the phone's bottom bar.
+  devIndicators: false,
   // Both database drivers load their own files at run time, so they stay out of the bundle.
   serverExternalPackages: ["@electric-sql/pglite", "postgres"],
   turbopack: {
